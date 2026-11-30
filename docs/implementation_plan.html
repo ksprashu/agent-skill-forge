@@ -265,39 +265,39 @@
 <p class="mb-4 text-[var(--text-secondary)]">---</p>
 <h2 id="proposed-changes" class="text-xl font-bold mt-8 mb-3 text-[var(--text-primary)]">Proposed Changes</h2>
 <h3 id="core-engine-scripts---inline-code-12" class="text-lg font-semibold mt-6 mb-2 text-[var(--text-primary)]">Core Engine & Scripts (<code class="inline-code">skills/continuous-alignment/</code>)</h3>
-<h4 id="new-skill-md-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-skill-md" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="SKILL.html" class="nav-link-item">SKILL.md</a></h4>
+<h4 id="new-skill-md-skills-continuous-alignment-skill-md" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="SKILL.html" class="nav-link-item">SKILL.md</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Primary skill definition with YAML frontmatter (<code class="inline-code">name: continuous-alignment</code>), <code class="inline-code">/align</code>, <code class="inline-code">/evolve</code>, and <code class="inline-code">/prune-memory</code> commands, and step-by-step alignment playbooks.</li>
 </ul>
-<h4 id="new-distill-session-py-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-scripts-distill-session-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="distill_session.html" class="nav-link-item">distill_session.py</a></h4>
+<h4 id="new-distill-session-py-skills-continuous-alignment-scripts-distill-session-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="distill_session.html" class="nav-link-item">distill_session.py</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Handles Antigravity <code class="inline-code">Stop</code> lifecycle event on <code class="inline-code">stdin</code>.</li>
 <li>Reads <code class="inline-code">transcriptPath</code> JSONL logs, extracts verified architectural decisions, constraints, error resolutions, and command patterns.</li>
 <li>Serializes deduplicated memory entries into <code class="inline-code">.gemini/knowledge/memories.jsonl</code>.</li>
 </ul>
-<h4 id="new-sync-agents-rules-py-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-scripts-sync-agents-rules-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="sync_agents_rules.html" class="nav-link-item">sync_agents_rules.py</a></h4>
+<h4 id="new-sync-agents-rules-py-skills-continuous-alignment-scripts-sync-agents-rules-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="sync_agents_rules.html" class="nav-link-item">sync_agents_rules.py</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Consolidates extracted memories into <code class="inline-code">AGENTS.md</code> and <code class="inline-code">.agents/rules/*.md</code>.</li>
 <li>Enforces 200-line budget cap, handles conflict invalidation, and provides <code class="inline-code">--pulse</code> for <code class="inline-code">PreInvocation</code> hooks.</li>
 </ul>
-<h4 id="new-compile-roadmap-py-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-scripts-compile-roadmap-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="compile_roadmap.html" class="nav-link-item">compile_roadmap.py</a></h4>
+<h4 id="new-compile-roadmap-py-skills-continuous-alignment-scripts-compile-roadmap-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="compile_roadmap.html" class="nav-link-item">compile_roadmap.py</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Compiles active milestones into <code class="inline-code">docs/ROADMAP.md</code> and <code class="inline-code">docs/VISION.md</code>.</li>
 <li>Generates MADR decision records in <code class="inline-code">.gemini/knowledge/ADRs/</code>.</li>
 </ul>
 <p class="mb-4 text-[var(--text-secondary)]">---</p>
 <h3 id="project-configuration-hooks" class="text-lg font-semibold mt-6 mb-2 text-[var(--text-primary)]">Project Configuration & Hooks</h3>
-<h4 id="new-agents-hooks-json-file-users-ksprashanth-code-github-agent-skill-forge-agents-hooks-json" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="hooks.html" class="nav-link-item">.agents/hooks.json</a></h4>
+<h4 id="new-agents-hooks-json-agents-hooks-json" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="hooks.html" class="nav-link-item">.agents/hooks.json</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Configures <code class="inline-code">Stop</code> and <code class="inline-code">PreInvocation</code> hooks for the workspace.</li>
 </ul>
 <p class="mb-4 text-[var(--text-secondary)]">---</p>
 <h3 id="verification-test-suite" class="text-lg font-semibold mt-6 mb-2 text-[var(--text-primary)]">Verification & Test Suite</h3>
-<h4 id="new-test-distill-py-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-tests-test-distill-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="test_distill.html" class="nav-link-item">test_distill.py</a></h4>
+<h4 id="new-test-distill-py-skills-continuous-alignment-tests-test-distill-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="test_distill.html" class="nav-link-item">test_distill.py</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Pytest unit tests for transcript JSONL parsing, rule deduplication, and error resolution extraction.</li>
 </ul>
-<h4 id="new-test-sync-rules-py-file-users-ksprashanth-code-github-agent-skill-forge-skills-continuous-alignment-tests-test-sync-rules-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="test_sync_rules.html" class="nav-link-item">test_sync_rules.py</a></h4>
+<h4 id="new-test-sync-rules-py-skills-continuous-alignment-tests-test-sync-rules-py" class="font-semibold mt-4 mb-2 text-[var(--text-primary)]">[NEW] <a href="test_sync_rules.html" class="nav-link-item">test_sync_rules.py</a></h4>
 <ul class="list-disc pl-5 my-3 space-y-1">
 <li>Pytest unit tests for 200-line budget enforcement, path-scoped rule spillover, and rule invalidation.</li>
 </ul>
