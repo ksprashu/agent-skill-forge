@@ -353,7 +353,7 @@ block.
 
 | Command | What it settles |
 | :--- | :--- |
-| `python3 -m pytest -q` | 778 tests across `skills/`, `tests/` and `tests/e2e/` (one Windows-only, skipped elsewhere) |
+| `python3 -m pytest -q` | 1,393 tests across `skills/`, `tests/` and `tests/e2e/` (platform- and optional-tool-gated tests skip when unavailable) |
 | `python3 scripts/validate_skills.py` | Frontmatter, reserved-namespace collisions, author PII, absolute host paths |
 | `python3 scripts/check_stdlib_only.py` | No third-party import reaches a script that runs inside a harness |
 | `python3 skills/work/scripts/gate_executor.py list` | Every gate a topology can emit has a predicate behind it |
