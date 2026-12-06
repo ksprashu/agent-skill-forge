@@ -191,7 +191,7 @@ def cmd_check_frozen(args: argparse.Namespace) -> int:
     try:
         state = read_state(state_dir)
     except FileNotFoundError:
-        state = fresh_state(config)
+        state = {}
     if not state.get("frozen"):
         emit({"changed": [], "missing": [], "ok": False, "reason": "nothing frozen yet"})
         return EXIT_FAIL

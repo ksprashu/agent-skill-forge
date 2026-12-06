@@ -98,6 +98,11 @@ def test_deleted_frozen_file_fails(frozen):
     assert rc == 1 and out["missing"] == ["CRITERIA.md"]
 
 
+def test_check_frozen_without_state_fails_cleanly(tmp_path):
+    rc, out = run("check-frozen", "--state-dir", tmp_path / "never-created")
+    assert (rc, out) == (1, {"changed": [], "missing": [], "ok": False, "reason": "nothing frozen yet"})
+
+
 def test_refreeze_needs_force(frozen):
     _, state = frozen
     assert run("freeze", "--state-dir", state, "--file", "CRITERIA.md")[0] == 1
