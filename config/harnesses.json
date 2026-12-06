@@ -34,13 +34,18 @@
     "voice-profiling": "Extract a human's authentic writing cadence and style markers.",
     "voice-application": "Apply a person's voice and channel register to text sent under their name.",
     "chart-authoring": "Design charts, dashboards, and data visualisations.",
-    "image-generation": "Generate technical diagrams and visual assets.",
+    "image-generation": "Generate, edit, and verify technical diagrams, infographics, multi-panel comics, sequential timelines, and visual assets.",
+    "video-generation": "Generate, chain multi-segment timelines, mix broadcast audio, overlay captions/cards, extend, and verify videos.",
     "codelab-authoring": "Author step-by-step interactive developer tutorials.",
     "docs-authoring": "Scaffold SDLC docs and compile them into readable portals.",
     "knowledge-catalog": "Maintain a durable progressive-disclosure codebase memory.",
     "oss-compliance": "Audit licensing headers and scrub internal references.",
     "alignment-distillation": "Distil transcript learnings into a bounded AGENTS.md.",
-    "human-grade-output": "Produce distinctive, subject-grounded visual and structured outputs for human consumption (reports, briefs, digests)."
+    "session-handoff": "Package multi-repo session state and arm auto-pickup beacons across harnesses.",
+    "horizon-watch": "Track 6-12 month technical/AI forecasts in a central ledger, run mechanical upstream/anchor probes, validate sweep verdicts, and enforce backup/PR provenance.",
+    "issue-resolution": "Triage, plan, implement, verify, and ship PRs for GitHub issues end-to-end.",
+    "human-grade-output": "Produce distinctive, subject-grounded visual and structured outputs for human consumption (reports, briefs, digests).",
+    "narrative-nonfiction": "Turn technical reports and dossiers into grounded nonfiction narrative with evidence badges and field-notebook actions."
   },
 
   "skill_capabilities": {
@@ -70,11 +75,17 @@
     "human-voice": "voice-profiling",
     "voice-register": "voice-application",
     "image-gen": "image-generation",
+    "video-gen": "video-generation",
+    "audio-gen": "audio-generation",
     "atelier": "human-grade-output",
+    "chronicle": "narrative-nonfiction",
     "docs": "docs-authoring",
     "catalog": "knowledge-catalog",
     "google-oss": "oss-compliance",
-    "continuous-alignment": "alignment-distillation"
+    "continuous-alignment": "alignment-distillation",
+    "handoff": "session-handoff",
+    "horizon": "horizon-watch",
+    "issue-loop": "issue-resolution"
   },
 
   "harnesses": {

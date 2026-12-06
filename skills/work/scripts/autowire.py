@@ -237,6 +237,63 @@ DOMAIN_MATRIX: Tuple[Domain, ...] = (
             "hot path", "allocation",
         ),
     ),
+    Domain(
+        label="Narrative Nonfiction & Field Books",
+        skills=(
+            "skills/chronicle", "skills/atelier", "skills/unslop",
+            "skills/voice-register",
+        ),
+        roles=("Worker",),
+        instructions="Gladwell/Grant narrative, evidence badges, field notebooks, atelier literary edition, unslop prose, and the author's voice register.",
+        triggers=(
+            "storytelling", "gladwell", "adam grant", "like a story",
+            "like a book", "storytelling format", "narrative nonfiction",
+            "nonfiction", "michael lewis", "field book", "field notebook",
+            "field guide", "storybook", "interactive storybook",
+        ),
+    ),
+    Domain(
+        label="Visual Media, Diagrams & Comics",
+        skills=("skills/image-gen",),
+        roles=("Explorer", "Worker"),
+        instructions="Frozen specs, binary header checks, blinded rubric verification, sequential anchor lock.",
+        triggers=(
+            "generate image", "image generation", "image-gen", "hero image",
+            "diagram", "infographic", "comic", "storyboard",
+            "keyframe", "illustration", "banner",
+        ),
+    ),
+    Domain(
+        label="Video Production & Post-Processing",
+        skills=("skills/video-gen",),
+        roles=("Explorer", "Worker"),
+        instructions="Timeline plans, anchored keyframe chaining, 2-pass loudnorm audio mixing, captions/motion cards, ffprobe and Argon verification.",
+        triggers=(
+            "generate video", "video generation", "video-gen", "omni-video",
+            "video timeline", "video captions", "lower third",
+        ),
+    ),
+    Domain(
+        label="Audio, Music, Voice & SFX Synthesis",
+        skills=("skills/audio-gen",),
+        roles=("Explorer", "Worker"),
+        instructions="Frozen audio specs, WAV/PCM and -14 LUFS 2-pass mastering, speech_metadata separation, consent-gated voice replication, Argon rubric verification.",
+        triggers=(
+            "generate audio", "audio generation", "audio-gen", "music-gen", "sfx-gen", "tts-gen",
+            "background music", "voiceover", "voice design", "voice replication",
+            "sound effect", "lyria", "chirp3", "loudnorm",
+        ),
+    ),
+    Domain(
+        label="Tech Horizon & Upstream Watchlist",
+        skills=("skills/horizon",),
+        roles=("Explorer", "Worker"),
+        instructions="Central horizon ledger (~/.gemini/horizons/), S9 mechanical probes before verdict validation, SHA-256 pre-edit backups for global configs, PR URL provenance for repo targets.",
+        triggers=(
+            "tech horizon", "predictive horizon", "horizon watch",
+            "forecast ledger", "horizon-sentinel",
+        ),
+    ),
 )
 
 
@@ -471,16 +528,28 @@ def render_brief(matches: Sequence[Match], *, role: Optional[str] = None) -> str
     header = "Domain Skills (read each with view_file before you start"
     header += f"; matched for role {role}):" if role else "):"
     lines = [header]
+    # One path, one line. A skill named by two matched domains is listed
+    # under the first domain only (matches arrive strongest-first).
+    seen: set[str] = set()
     for match in matches:
         terms = ", ".join(sorted(match.terms)[:6])
         for entry in match.resolved:
+            if entry.relpath in seen:
+                continue
+            seen.add(entry.relpath)
             lines.append(
                 f"- {entry.skill_file} — {match.domain.label} "
                 f"(matched: {terms})"
             )
         for missing in match.missing:
+            if missing in seen:
+                continue
+            seen.add(missing)
             lines.append(f"- MISSING: {missing} — declared in the matrix, absent on disk")
         for unfetched in match.unfetched:
+            if unfetched in seen:
+                continue
+            seen.add(unfetched)
             lines.append(
                 f"- NOT FETCHED: {unfetched} — pinned upstream, not on disk yet; "
                 f"{FETCH_HINT}"

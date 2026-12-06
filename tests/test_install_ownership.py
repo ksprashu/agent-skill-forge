@@ -571,7 +571,7 @@ class NonInteractiveInstallDoesNotPrune(unittest.TestCase):
         source = (REPO_ROOT / "scripts" / "install.ps1").read_text(encoding="utf-8")
         self.assertIn("StartsWith('--persona=')", source)
         self.assertIn("'--persona'", source)
-        self.assertIn("$env:AGENT_PERSONA_REPO = $ForwardArgs[$i]", source)
+        self.assertIn("$env:AGENT_PERSONA_REPO = $ForwardArgs[$idx]", source)
 
     def test_a_failed_persona_fetch_does_not_fail_the_install(self):
         proc, _ = self.run_installer(AGENT_PERSONA_REPO="someone/agent-persona",

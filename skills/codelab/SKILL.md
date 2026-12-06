@@ -97,7 +97,8 @@ Plan the visual elements.
 1. Identify steps where screenshots, architecture diagrams, or optional companion graphics are needed.
 2. **Asset Library vs. Generation:**
    - **Character Pack Assets (When `characters.cjs status` Exits `0`):** Copy any pre-created setup comics (`comics` map) and avatar icons from `characters_dir` into the codelab's `img/` folder, and pass the pack's `reference_photo` / `character_sheet` files and `visual_prompt_descriptor` strings when generating new character illustrations.
-   - **On-the-fly Generation (Default):** For architecture diagrams, conceptual illustrations, or annotated UI screenshots, use `image-gen` or `anot8` to produce crisp, self-explanatory visuals.
+   - **On-the-fly Generation (Default):** For architecture diagrams, conceptual illustrations, or annotated UI screenshots, follow `skills/image-gen/SKILL.md` (`image-gen`) so prompts, aspect ratios, and verification gates stay canonical, or use `anot8` for annotated screenshots.
+   - **Short Walkthrough Clips:** When a step benefits from a short motion asset or animated walkthrough clip, follow `skills/video-gen/SKILL.md` (`video-gen`) and synthesize anchored keyframes via `image-gen` first.
 3. *Action:* Formulate explicit prompts for new assets and note them in `design-doc.md`.
 
 ### Phase 7: Validation & Readability Check (Deterministic Gate)

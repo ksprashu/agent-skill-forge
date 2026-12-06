@@ -125,6 +125,26 @@ class TestMatrixResolvesOnDisk(unittest.TestCase):
         problems = autowire.check_matrix(REPO_ROOT)
         self.assertEqual(problems, [], f"unresolved matrix entries: {problems}")
 
+    def test_storytelling_task_resolves_chronicle(self):
+        task = "Turn this technical report into a Gladwell storybook with a field notebook"
+        matches = autowire.autowire(task, REPO_ROOT)
+        chronicle = [
+            match for match in matches
+            if any(entry.relpath == "skills/chronicle" for entry in match.resolved)
+        ]
+        self.assertEqual(len(chronicle), 1, "chronicle triggers share one domain")
+        paths = [entry.relpath for match in matches for entry in match.resolved]
+        self.assertIn("skills/chronicle", paths)
+        self.assertIn("skills/atelier", paths)
+        self.assertIn("skills/unslop", paths)
+        self.assertIn("skills/voice-register", paths)
+        self.assertNotIn("skills/human-voice", paths)
+        brief = autowire.render_brief(matches)
+        self.assertEqual(brief.count("chronicle/SKILL.md"), 1)
+        limited = autowire.autowire(task, REPO_ROOT, limit=1)
+        limited_paths = [entry.relpath for match in limited for entry in match.resolved]
+        self.assertIn("skills/chronicle", limited_paths)
+
     def test_check_cli_exits_zero(self):
         code, out, err = run_cli(["--check"])
         self.assertEqual(code, 0, err)
@@ -314,6 +334,54 @@ class TestMatching(unittest.TestCase):
         labels = [m.domain.label for m in autowire.match_domains("expose /api/health!")]
         self.assertIn("Observability & Logging", labels)
 
+    def test_docker_image_task_does_not_trigger_visual_media_skill(self):
+        # REV-005: bare 'image' false-matched container tasks; explicit phrases avoid it.
+        labels = [m.domain.label for m in autowire.match_domains("Fix the Docker image build and push to registry")]
+        self.assertNotIn("Visual Media, Diagrams & Comics", labels)
+        media_labels = [m.domain.label for m in autowire.match_domains("Generate image diagram for architecture")]
+        self.assertIn("Visual Media, Diagrams & Comics", media_labels)
+
+    def test_generic_video_or_frame_tasks_do_not_trigger_video_skill(self):
+        for non_video_task in (
+            "Update video conferencing URL",
+            "Fix frame buffer alignment bug",
+        ):
+            labels = [m.domain.label for m in autowire.match_domains(non_video_task)]
+            self.assertNotIn("Video Production & Post-Processing", labels)
+        video_labels = [
+            m.domain.label
+            for m in autowire.match_domains("Use video-gen for video generation with video captions")
+        ]
+        self.assertIn("Video Production & Post-Processing", video_labels)
+
+    def test_generic_sound_or_voice_tasks_do_not_trigger_audio_skill(self):
+        for non_audio_task in (
+            "Check kernel sound driver regression",
+            "Update user voice settings URL",
+        ):
+            labels = [m.domain.label for m in autowire.match_domains(non_audio_task)]
+            self.assertNotIn("Audio, Music, Voice & SFX Synthesis", labels)
+        audio_labels = [
+            m.domain.label
+            for m in autowire.match_domains("Use audio-gen for background music and voiceover synthesis")
+        ]
+        self.assertIn("Audio, Music, Voice & SFX Synthesis", audio_labels)
+
+    def test_generic_horizontal_or_forecast_tasks_do_not_trigger_horizon_skill(self):
+        for non_horizon_task in (
+            "Fix horizontal scrollbar alignment",
+            "Extend forecast window in revenue chart",
+        ):
+            labels = [m.domain.label for m in autowire.match_domains(non_horizon_task)]
+            self.assertNotIn("Tech Horizon & Upstream Watchlist", labels)
+        for positive_task in (
+            "Update the tech horizon watchlist",
+            "Record a predictive horizon item in the forecast ledger",
+            "Run horizon watch sweep via horizon-sentinel",
+        ):
+            labels = [m.domain.label for m in autowire.match_domains(positive_task)]
+            self.assertIn("Tech Horizon & Upstream Watchlist", labels)
+
 
 class TestResolution(unittest.TestCase):
     def test_resolution_attaches_the_discovered_entry(self):
@@ -478,6 +546,27 @@ class TestBriefPathsAreOpenableByTheSubagent(unittest.TestCase):
         self.assertFalse(os.path.isabs(skill["path"]))
         self.assertTrue(os.path.isabs(skill["skill_file"]))
         self.assertTrue(Path(skill["skill_file"]).is_file())
+
+    def test_brief_lists_a_shared_skill_once(self):
+        entry = autowire.SkillEntry(
+            name="chronicle", relpath="skills/chronicle", description="",
+            abspath="/tmp/chronicle",
+        )
+        first = autowire.Domain(
+            label="Storybook", skills=("skills/chronicle",), roles=("Worker",),
+            instructions="", triggers=("storybook",),
+        )
+        second = autowire.Domain(
+            label="Field Book", skills=("skills/chronicle", "skills/atelier"),
+            roles=("Worker",), instructions="", triggers=("field book",),
+        )
+        brief = autowire.render_brief([
+            autowire.Match(domain=first, terms=["storybook"], resolved=[entry]),
+            autowire.Match(domain=second, terms=["field book"], resolved=[entry]),
+        ])
+        self.assertEqual(brief.count("chronicle/SKILL.md"), 1)
+        self.assertIn("Storybook", brief)
+        self.assertNotIn("Field Book", brief)
 
     def test_a_missing_skill_is_still_reported_as_missing(self):
         brief = autowire.render_brief([autowire.Match(

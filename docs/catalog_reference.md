@@ -36,7 +36,7 @@ The Core Skills can be installed individually or in functional clusters using `b
 | **C2** | **`unslop`** | `/unslop`, `/deslop` | Auto / Slash | Strips AI smells, promotional bloat, and needless words from prose, docs, code comments, commit messages, analyses, and UI copy. Leaves code logic alone. |
 
 ### 🎨 Cluster C3: Content, Creative & Authoring (`content-creative`)
-*Designs step-by-step developer tutorials, extracts human writing cadence, drafts articles, and synthesizes diagrams.*
+*Designs step-by-step developer tutorials, extracts human writing cadence, drafts articles, synthesizes diagrams, and turns technical dossiers into grounded nonfiction.*
 
 | Cluster | Slug | Invocations & Triggers | Execution Mode | Scope & Capabilities |
 | :--- | :--- | :--- | :--- | :--- |
@@ -44,10 +44,13 @@ The Core Skills can be installed individually or in functional clusters using `b
 | **C3** | **`human-voice`** | `/human-voice`, `/extract-human-voice` | User Slash | Scans developer tool conversation logs, scrubs PII, and extracts authentic human writing style markers. |
 | **C3** | **`voice-register`** | "in my voice", outward text under your name | Autonomous | Resolves a voice profile (`.local.md` > `~/.gemini/personas/default/` > template) and applies the matching channel register (R1–R5) to text sent under your name. |
 | **C3** | **`cognitive-profiler`** | `/cognitive-profiler` | User Slash | Profiles how you prefer to be written to from your AI-tool logs, and turns it into harness instructions. |
-| **C3** | **`image-gen`** | `/image-gen`, `/image-gen-expert` | User Slash | Generates high-fidelity technical diagrams, infographics, and UI assets using Gemini Flash Image. |
+| **C3** | **`image-gen`** | `/image-gen` *(legacy alias: `/image-gen-expert`)* | Auto / Slash | Generates verified images, diagrams, multi-panel comics, and sequential timelines via `gemini-api` CLI (`gemini-nano-banana-2.1`, `gemini-3-pro-image`). |
+| **C3** | **`chronicle`** | `/chronicle`, `@chronicle` | Auto / Slash | Turns technical reports and dossiers into Gladwell/Grant nonfiction with evidence badges and a Field Notebook. |
+| **C3** | **`video-gen`** | `/video-gen`, `/omni-video` | Auto / Slash | Generates arbitrary-length videos (`3s..3600s+`), chains anchored keyframes (`image-gen`), mixes ducked `-14 LUFS` audio, overlays captions/cards (`vidkit`/`sound` or standalone `ffmpeg`), and verifies with `ffprobe` + Argon. |
+| **C3** | **`audio-gen`** | `/audio-gen`, `/music-gen`, `/sfx-gen`, `/tts-gen` | Auto / Slash | Generates verified BGMs/songs (`lyria-3.5`), Gemini 3.8 TTS narration/dialogue (`speech_metadata` + Chunk-1 pinning), `/v1beta/voices` design/replication, `Chirp 3: HD`, foley/stingers, and `-14 LUFS` 2-pass mixes. |
 
 ### 📚 Cluster C4: Knowledge & Governance (`docs-governance`)
-*Preserves durable codebase memory, compiles interactive portals, enforces OSS licensing, and keeps AGENTS.md lean.*
+*Preserves durable codebase memory, compiles interactive portals, enforces OSS licensing, keeps AGENTS.md lean, and tracks 6-12 month technical horizons.*
 
 | Cluster | Slug | Invocations & Triggers | Execution Mode | Scope & Capabilities |
 | :--- | :--- | :--- | :--- | :--- |
@@ -55,6 +58,8 @@ The Core Skills can be installed individually or in functional clusters using `b
 | **C4** | **`catalog`** | `/catalog`, `/knowledge-catalog` | Autonomous | Scaffolds and indexes progressive disclosure knowledge bundles (`.gemini/knowledge/`) for long-term project memory. |
 | **C4** | **`google-oss`**| `/google-oss`, `/make-google-oss`| User Slash | Audits repositories for Apache-2.0 license headers, scrubs internal corporate paths, and validates OSS structure. |
 | **C4** | **`continuous-alignment`** | `/align`, `/evolve` | Auto / Slash | Autonomous continuous alignment engine: distills session transcripts into strict 200-line AGENTS.md budget, records living ADRs, and compiles roadmap visualizers. |
+| **C4** | **`handoff`** | `/handoff`, `/handover` | User Slash | Cross-harness session handoff engine: captures multi-repo git/SHA-256 drift digests into `.handoff/`, validates secret-free workspace-confined state, and arms reversible Turn-0 auto-pickup beacons across Google Antigravity, Claude Code, OpenAI Codex, and Cursor. |
+| **C4** | **`horizon`** | `/horizon`, `/radar`, `/tech-horizon` | Auto / Slash | Central 6-12 month predictive watchlist engine (`~/.gemini/horizons/`): collects factual mechanical probe evidence (`S9`), gates sweep verdicts (`L3`), enforces SHA-256 pre-edit backups and PR URL provenance, and renders `INDEX.md`. |
 
 ---
 
@@ -114,7 +119,12 @@ The Core Skills can be installed individually or in functional clusters using `b
 | **`human-voice`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/human-voice`](https://github.com/ksprashu/agent-skill-forge) | PII-sanitized linguistic style and typing cadence extraction. |
 | **`voice-register`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/voice-register`](https://github.com/ksprashu/agent-skill-forge) | Channel-register voice profiles, kept out of the public repo. |
 | **`cognitive-profiler`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/cognitive-profiler`](https://github.com/ksprashu/agent-skill-forge) | Reader-preference profiling compiled into harness configuration. |
-| **`image-gen`** | **Google DeepMind** | [Gemini API Documentation](https://ai.google.dev/) | Multimodal image and diagram generation using Gemini Flash Image. |
+| **`image-gen`** | **Google DeepMind** | [Gemini API CLI & Image Docs](https://aistudio.google.com/docs/image-generation) | Stdlib `gemini-api` CLI image, comic, and sequential timeline generation (`gemini-nano-banana-2.1`, `gemini-3-pro-image`) with mechanical header and Argon rubric verification. |
+| **`chronicle`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/chronicle`](https://github.com/ksprashu/agent-skill-forge) | Technical nonfiction storytelling and interactive field books. |
+| **`video-gen`** | **Google DeepMind** | [Gemini Omni Flash Docs](https://aistudio.google.com/docs/omni) | Stdlib arbitrary-length `gemini-api` CLI video director (`gemini-omni-1.2-flash`), keyframe chaining, broadcast 2-pass audio mixing, caption/card compositing, and `ffprobe` + Argon verification. |
+| **`audio-gen`** | **Google DeepMind & Cloud TTS** | [Gemini API CLI Docs](https://aistudio.google.com/docs/cli) | Stdlib Lyria 3.5 music/song generator, Gemini 3.8 TTS & `/v1beta/voices` engine, Cloud TTS `Chirp 3: HD`, foley/stingers, and `-14 LUFS` 2-pass ducked broadcast mixer. |
 | **`continuous-alignment`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/continuous-alignment`](https://github.com/ksprashu/agent-skill-forge) | Transcript-distilled memory distillation, strict 200-line AGENTS.md budget guard, living ADRs, and roadmap visualizer. |
 | **`work`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/work`](https://github.com/ksprashu/agent-skill-forge) | Autonomous multi-agent swarm engine with Sentinel protocol, tournament arbiter, and DAG runner. |
+| **`handoff`** | **Prashanth Subrahmanyam** (inspired by **Matt Pocock**, **EveryInc**, & **REMvisual**) | [`agent-skill-forge/skills/handoff`](https://github.com/ksprashu/agent-skill-forge) | Stdlib cross-harness session handoff collector, secret/path verifier, SHA-256 drift detector, and reversible Turn-0 startup beacon manager. |
+| **`horizon`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/horizon`](https://github.com/ksprashu/agent-skill-forge) | Stdlib 6-12 month predictive tech horizon ledger, S9 mechanical probe engine, L3 verdict verifier, and SHA-256 backup/PR provenance gate. |
 | **Preferred Skills** | **Addy Osmani** | [`addyosmani/agent-skills`](https://github.com/addyosmani/agent-skills) (MIT) | Domain skills for frontend, performance, CI/CD, and debugging, fetched at a pinned SHA from `config/upstream.lock.json`. Not vendored. `agent-security-posture` is local. |

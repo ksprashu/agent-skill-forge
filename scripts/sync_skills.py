@@ -69,6 +69,7 @@ CORE_SKILLS = {
     'review': os.path.join(CORE_SKILLS_DIR, 'review'),
     'security-review': os.path.join(CORE_SKILLS_DIR, 'security-review'),
     'pr-review-loop': os.path.join(CORE_SKILLS_DIR, 'pr-review-loop'),
+    'issue-loop': os.path.join(CORE_SKILLS_DIR, 'issue-loop'),
     'unslop': os.path.join(CORE_SKILLS_DIR, 'unslop'),
     'docs': os.path.join(CORE_SKILLS_DIR, 'docs'),
     'catalog': os.path.join(CORE_SKILLS_DIR, 'catalog'),
@@ -78,9 +79,14 @@ CORE_SKILLS = {
     'cognitive-profiler': os.path.join(CORE_SKILLS_DIR, 'cognitive-profiler'),
     'voice-register': os.path.join(CORE_SKILLS_DIR, 'voice-register'),
     'image-gen': os.path.join(CORE_SKILLS_DIR, 'image-gen'),
+    'video-gen': os.path.join(CORE_SKILLS_DIR, 'video-gen'),
+    'audio-gen': os.path.join(CORE_SKILLS_DIR, 'audio-gen'),
     'atelier': os.path.join(CORE_SKILLS_DIR, 'atelier'),
+    'chronicle': os.path.join(CORE_SKILLS_DIR, 'chronicle'),
     'continuous-alignment': os.path.join(CORE_SKILLS_DIR, 'continuous-alignment'),
     'align': os.path.join(CORE_SKILLS_DIR, 'continuous-alignment'),
+    'handoff': os.path.join(CORE_SKILLS_DIR, 'handoff'),
+    'horizon': os.path.join(CORE_SKILLS_DIR, 'horizon'),
     'work': os.path.join(CORE_SKILLS_DIR, 'work'),
     'profile': os.path.join(CORE_SKILLS_DIR, 'cognitive-profiler'),
 }
@@ -124,6 +130,10 @@ ALIASES = {
     'make-google-oss': 'google-oss',
     'codelab-creator': 'codelab',
     'image-gen-expert': 'image-gen',
+    'omni-video': 'video-gen',
+    'music-gen': 'audio-gen',
+    'sfx-gen': 'audio-gen',
+    'tts-gen': 'audio-gen',
     'extract-human-voice': 'human-voice',
     'profile-me': 'cognitive-profiler',
     'cognitive-profile': 'cognitive-profiler',
@@ -133,6 +143,11 @@ ALIASES = {
     'swarm': 'work',
     'secreview': 'security-review',
     'review-loop': 'pr-review-loop',
+    'fix-issue': 'issue-loop',
+    'fix-issues': 'issue-loop',
+    'handover': 'handoff',
+    'radar': 'horizon',
+    'tech-horizon': 'horizon',
 }
 
 ANTIGRAVITY_RESERVED_COMMANDS = {'goal', 'schedule', 'browser', 'grill-me', 'teamwork-preview', 'learn', 'boost', 'agents', 'config', 'settings', 'clear', 'resume', 'rewind', 'undo', 'fork', 'add-dir', 'keybindings', 'codesearch', 'credits', 'diff', 'permissions', 'statusline', 'title', 'voice', 'help'}
@@ -289,20 +304,20 @@ CORE_CLUSTERS = {
     'c2': {
         'id': 'test-review',
         'name': 'Quality & Verification',
-        'description': 'TDD prove-it reproduction, static verification rubrics, grounded code and security reviews, the PR review loop, and slop stripping.',
-        'skills': ['test', 'verify', 'review', 'security-review', 'pr-review-loop', 'unslop'],
+        'description': 'TDD prove-it reproduction, static verification rubrics, grounded code and security reviews, the PR and GitHub issue loops, and slop stripping.',
+        'skills': ['test', 'verify', 'review', 'security-review', 'pr-review-loop', 'issue-loop', 'unslop'],
     },
     'c3': {
         'id': 'content-creative',
         'name': 'Content, Creative & Authoring',
-        'description': 'Step-by-step Google codelabs, human voice profiling and channel registers, agent communication profiling, image generation, and human-grade reports.',
-        'skills': ['codelab', 'human-voice', 'voice-register', 'cognitive-profiler', 'image-gen', 'atelier'],
+        'description': 'Step-by-step Google codelabs, human voice profiling and channel registers, agent communication profiling, image, video, and audio generation, human-grade reports, and technical nonfiction field books.',
+        'skills': ['codelab', 'human-voice', 'voice-register', 'cognitive-profiler', 'image-gen', 'video-gen', 'audio-gen', 'atelier', 'chronicle'],
     },
     'c4': {
         'id': 'docs-governance',
         'name': 'Knowledge & Governance',
-        'description': 'Documentation compilation, OKF knowledge catalog, Google OSS hygiene, and continuous alignment.',
-        'skills': ['docs', 'catalog', 'google-oss', 'continuous-alignment'],
+        'description': 'Documentation compilation, OKF knowledge catalog, Google OSS hygiene, continuous alignment, cross-harness session handoff, and predictive 6-12 month tech horizon watchlists.',
+        'skills': ['docs', 'catalog', 'google-oss', 'continuous-alignment', 'handoff', 'horizon'],
     },
     'c5': {
         'id': 'spine',
@@ -494,7 +509,7 @@ def interactive_wizard():
         print(f"       Skills      : {skills_str}")
 
     print("\n⚡ QUICK PRESETS:")
-    print("  [content] Content & Creative only (codelab, human-voice, voice-register, cognitive-profiler, image-gen, atelier)")
+    print("  [content] Content & Creative only (codelab, human-voice, voice-register, cognitive-profiler, image-gen, video-gen, audio-gen, atelier, chronicle)")
     print("  [core]    All Core Action Skills (c1, c2, c3, c4)")
     print("  [domain]  All Preferred Domain Skills (d1, d2, d3, d4)")
     print("  [all]     Complete Forge (All Core & Domain Skills)")
@@ -1231,7 +1246,7 @@ def main():
     parser.add_argument('--all', action='store_true', help="Install all core and domain skills")
     parser.add_argument('--core', action='store_true', help="Install all core action skills (c1, c2, c3, c4)")
     parser.add_argument('--domain', action='store_true', help="Install the preferred domain skills (d1, d2, d3, d4; most are fetched from upstream)")
-    parser.add_argument('--content', action='store_true', help="Install content & creative skills only (c3: codelab, human-voice, voice-register, cognitive-profiler, image-gen, atelier)")
+    parser.add_argument('--content', action='store_true', help="Install content & creative skills only (c3: codelab, human-voice, voice-register, cognitive-profiler, image-gen, video-gen, audio-gen, atelier, chronicle)")
     parser.add_argument('--interactive', '-i', action='store_true', help="Launch interactive skill cluster installer")
     parser.add_argument('--list-available', action='store_true', help="List all core and preferred skills in the forge")
     parser.add_argument('--list-clusters', action='store_true', help="List all core and domain clusters with member skills")

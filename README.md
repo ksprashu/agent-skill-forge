@@ -101,14 +101,14 @@ Developer Mode or an elevated shell; the script warns if you have neither, and
 Install only the specific clusters you need across all AI developer tools (`~/.gemini`, `~/.agents`, `~/.claude`, etc.):
 
 ```bash
-# Install ONLY Content, Creative & Authoring skills (codelab, human-voice, voice-register, cognitive-profiler, image-gen, atelier)
+# Install ONLY Content, Creative & Authoring skills (codelab, human-voice, voice-register, cognitive-profiler, image-gen, video-gen, audio-gen, atelier, chronicle)
 # Prunes unselected skills like plan, spec, test, etc.
 bash scripts/install.sh --content --prune
 
 # Install specific clusters (e.g., Content C3 + Full-Stack D1)
 bash scripts/install.sh --clusters c3,d1
 
-# Install only Quality & Verification skills (test, verify, review, security-review, pr-review-loop, unslop)
+# Install only Quality & Verification skills (test, verify, review, security-review, pr-review-loop, issue-loop, unslop)
 bash scripts/install.sh --clusters c2 --prune
 
 # Install all Core skills (C1, C2, C3, C4)
@@ -151,7 +151,7 @@ The Core Action Skills cover the complete end-to-end engineering lifecycle and a
 | **[`prompt`](./skills/prompt)** | `/prompt` | User Slash | **Meta-Task & Intent Engineering**: Decomposes complex tasks, vague ideas, or multi-step goals into intent directives, model tier selection, and DAG task graphs (`task_graph.json`). |
 
 ### 🧪 Cluster C2: Quality & Verification (`test-review`)
-*Enforces TDD, static verifiers, blinded judge rubrics, grounded code and security reviews, the PR review loop, and slop elimination.*
+*Enforces TDD, static verifiers, blinded judge rubrics, grounded code and security reviews, the PR and GitHub issue loops, and slop elimination.*
 
 | Skill | Triggers | Execution Mode | What It Does & How It Helps |
 | :--- | :--- | :--- | :--- |
@@ -160,10 +160,11 @@ The Core Action Skills cover the complete end-to-end engineering lifecycle and a
 | **[`review`](./skills/review)** | `/review` | Autonomous | **8-Axis Grounded Code Review**: Runs the repo's linters and type checkers, then reviews across scope/architecture, correctness, security, reliability, performance, data integrity, tests and observability, plus style cited against the repo's config and the language's canonical guide. Emits schema-validated findings (P0–P3, nit) and SARIF; `--pr`, `--rereview` and `--ci` modes. |
 | **[`security-review`](./skills/security-review)** | `/security-review` | Autonomous | **Grounded Security Review**: Runs semgrep, gitleaks, osv-scanner, trivy, actionlint, zizmor and native audits as leads, then confirms each against a six-element finding test. Grounded in OWASP Top 10 2025, ASVS 5.0, CWE Top 25, OWASP LLM and API Top 10, and GitHub Actions hardening. Same findings schema and P0–P3 scale as `review`. |
 | **[`pr-review-loop`](./skills/pr-review-loop)** | `/pr-review-loop` | Autonomous | **PR Review Loop (author side)**: Works the review threads on your PR until the `pr-guardian/verdict` gate is green: fix and reply with the SHA, push back with `/ai-review wontfix:`, or escalate to a human. Resolves a thread only after pr-guardian replies that the fix is verified or the pushback accepted, and never one it has not addressed. |
+| **[`issue-loop`](./skills/issue-loop)** | `/issue-loop`, `/fix-issue`, `/fix-issues` | Autonomous | **End-to-End GitHub Issue Loop**: Drives open issues through five gated stages — redacted and injection-framed intake + triage comment, file-disjoint track planning + plan comment, TDD red-green fix on a feature branch, 8-axis review + security + cross-family verification gate, and PR creation (`Fixes` vs `Refs` for partial fixes) with final issue updates and optional `pr-review-loop` handoff. |
 | **[`unslop`](./skills/unslop)** | `/unslop`, `/simplify` | Auto / Slash | **Anti-Bloat & Connected Prose Engine**: Strips AI boilerplate, promotional fluff, and clipped fragments while keeping connected cause-and-effect sentence flow (`18-30 words`). Persona-neutral by default; integrates with [`voice-register`](./skills/voice-register) (`R1`-`R6`) when a personal profile is configured (`--persona <owner>/agent-persona`). |
 
 ### 🎨 Cluster C3: Content, Creative & Authoring (`content-creative`)
-*Designs step-by-step developer tutorials, extracts human writing cadence, profiles how you want agents to write back, drafts articles, synthesizes diagrams, and produces distinctive human-grade reports and briefs.*
+*Designs step-by-step developer tutorials, extracts human writing cadence, profiles how you want agents to write back, drafts articles, synthesizes diagrams, produces distinctive human-grade reports and briefs, and turns technical dossiers into grounded nonfiction field books.*
 
 | Skill | Triggers | Execution Mode | What It Does & How It Helps |
 | :--- | :--- | :--- | :--- |
@@ -171,11 +172,14 @@ The Core Action Skills cover the complete end-to-end engineering lifecycle and a
 | **[`human-voice`](./skills/human-voice)** | `/human-voice` | User Slash | **Persona & Cadence Profiler**: Scans developer conversation logs, scrubs PII, and extracts authentic human writing style markers and typing cadence for personalization. |
 | **[`voice-register`](./skills/voice-register)** | (auto via `unslop` / "in my voice") | Auto / Slash | **Personal Voice & Channel Registers (`R1`–`R6`)**: Resolves a voice profile (`.local.md` > `~/.gemini/personas/` > `.template.md`) across six registers: quick email, stakeholder email, blog, strategy PRD, notes, and `R6` technical dossiers/readouts. Integrated with `unslop`. |
 | **[`cognitive-profiler`](./skills/cognitive-profiler)** | `/cognitive-profiler`, `/profile-me` | User Slash | **Agent Communication Profiler**: Harvests redacted evidence of how you react to AI output, judges it against a rubric, and compiles a cited profile into `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, and `.cursorrules`. |
-| **[`image-gen`](./skills/image-gen)** | `/image-gen` | User Slash | **Multimodal Diagram & Asset Generator**: Generates high-fidelity technical diagrams, infographics, and UI graphics using Gemini Flash Image with style consistency. |
+| **[`image-gen`](./skills/image-gen)** | `/image-gen` | Auto / Slash | **Closed-Loop Visual & Sequential Asset Generator**: Generates and verifies diagrams, infographics, multi-panel comic grids, character sheets, and `keyframes_manifest.json` timelines via `gemini-api` (`gemini-nano-banana-2.1` / `gemini-3-pro-image`) with binary header checks and blinded `gemini-4-argon` rubric grading. |
+| **[`video-gen`](./skills/video-gen)** | `/video-gen` | Auto / Slash | **Grounded Long-Form Video & Post-Production Director**: Generates, chains arbitrary-length timelines (`3s..3600s+`), scores/ducks/masters broadcast `-14 LUFS` audio, composites OCR-verified scene text, captions, and motion cards, and integrates `creative-stack` `/vidkit` & `/sound` via `gemini-api` (`gemini-omni-1.2-flash`) + `ffmpeg`. |
+| **[`audio-gen`](./skills/audio-gen)** | `/audio-gen`, `/music-gen`, `/sfx-gen`, `/tts-gen` | Auto / Slash | **Grounded Music, Voice, Foley & Broadcast Mastering Engine**: Generates and verifies BGMs/songs (`lyria-3.5`), Gemini 3.8 TTS narration/dialogue (`speech_metadata`, Chunk-1 pinning), `/v1beta/voices` design & consent-gated replication, Cloud TTS `Chirp 3: HD`, `gemini-omni-1.2-flash` foley/stingers, and 2-pass `-14 LUFS` ducked mixes with `creative-stack` `/sound`. |
 | **[`atelier`](./skills/atelier)** | (auto on reports/briefs) | Auto / Slash | **Distinctive Human-Grade Output**: Produces subject-grounded, scannable reports, briefs, digests, and documents with strong hierarchy, tables, and liberal use of diagrams and images. Avoids generic AI aesthetics. |
+| **[`chronicle`](./skills/chronicle)** | `/chronicle`, `@chronicle` | Auto / Slash | **Technical Nonfiction & Field Books**: Turns reports, dossiers, and architecture briefs into Gladwell/Grant narrative chapters with evidence badges, exhibits, and a Field Notebook checklist. |
 
 ### 📚 Cluster C4: Knowledge & Governance (`docs-governance`)
-*Preserves durable codebase memory, compiles interactive portals, enforces OSS licensing, and keeps AGENTS.md lean.*
+*Preserves durable codebase memory, compiles interactive portals, enforces OSS licensing, keeps AGENTS.md lean, and tracks 6-12 month technical horizons.*
 
 | Skill | Triggers | Execution Mode | What It Does & How It Helps |
 | :--- | :--- | :--- | :--- |
@@ -183,6 +187,8 @@ The Core Action Skills cover the complete end-to-end engineering lifecycle and a
 | **[`catalog`](./skills/catalog)** | `/catalog` | Autonomous | **Open Knowledge Format (OKF)**: Scaffolds and indexes progressive disclosure knowledge bundles (`.gemini/knowledge/`) for durable codebase memory. |
 | **[`google-oss`](./skills/google-oss)** | `/google-oss` | User Slash | **Open Source Compliance**: Audits repositories for Apache-2.0 license headers, scrubs internal corporate paths, and validates OSS structure. |
 | **[`continuous-alignment`](./skills/continuous-alignment)** | `/align`, `/evolve` | Auto / Slash | **Continuous Alignment Engine**: Distills transcript learnings into a strict 200-line `AGENTS.md` budget, records living ADRs, and compiles roadmap visualizers. |
+| **[`handoff`](./skills/handoff)** | `/handoff`, `/handover` | User Slash | **Automagic Cross-Harness Session Handoff**: Captures multi-repo git/SHA-256 drift digests into `.handoff/`, validates secret-free workspace-confined state, and arms reversible Turn-0 auto-pickup beacons across Google Antigravity (`agy`), Claude Code (`SessionStart` + `CLAUDE.md`), OpenAI Codex, and Cursor. See [`skills/handoff/README.md`](./skills/handoff/README.md). |
+| **[`horizon`](./skills/horizon)** | `/horizon`, `/radar`, `/tech-horizon` | Auto / Slash | **Horizon Sentinel (6-12 Month Predictive Watchlist)**: Persists forecasts into a central `0o700`/`0o600` ledger (`~/.gemini/horizons/`), runs deterministic upstream/anchor probes (`S9`), validates sweep verdicts (`L3`), enforces SHA-256 pre-edit backups and PR URL provenance, and renders `INDEX.md`. See [`skills/horizon/README.md`](./skills/horizon/README.md). |
 
 ---
 
@@ -316,7 +322,13 @@ We gratefully acknowledge the creators, open-source contributors, and engineerin
 | **`human-voice`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/human-voice`](https://github.com/ksprashu/agent-skill-forge) | PII-sanitized linguistic style and typing cadence extraction. |
 | **`voice-register`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/voice-register`](https://github.com/ksprashu/agent-skill-forge) | Channel-register voice overlay split out of `unslop` (#17). |
 | **`cognitive-profiler`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/cognitive-profiler`](https://github.com/ksprashu/agent-skill-forge) | Evidence-cited agent communication preferences compiled to per-harness config files. |
-| **`image-gen`** | **Google DeepMind** | [Gemini API Documentation](https://ai.google.dev/) | Multimodal image and diagram generation using Gemini Flash Image. |
+| **`handoff`** | **Prashanth Subrahmanyam** (inspired by **Matt Pocock**, **EveryInc**, & **REMvisual**) | [`agent-skill-forge/skills/handoff`](https://github.com/ksprashu/agent-skill-forge) | Stdlib cross-harness session handoff collector, secret/path verifier, SHA-256 drift detector, and reversible Turn-0 startup beacon manager. |
+| **`horizon`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/horizon`](https://github.com/ksprashu/agent-skill-forge) | Stdlib 6-12 month predictive tech horizon ledger, S9 mechanical probe engine (`cli_help`, `github_release`, `http_digest`, `file_anchor`, `gh_pr_status`, `agent_query`), L3 verdict validator, and SHA-256 backup/PR provenance gate. |
+| **`issue-loop`** | **Prashanth Subrahmanyam** (sister to `pr-review-loop`) | [`agent-skill-forge/skills/issue-loop`](https://github.com/ksprashu/agent-skill-forge) | End-to-end 5-stage GitHub issue loop with capture-time redaction, injection framing, idempotent stage markers, file-disjoint swarm track validator, SHA-bound cross-family gate, and partial-fix PR guard. |
+| **`image-gen`** | **Google DeepMind** | [`gemini-api` CLI Docs](https://aistudio.google.com/docs/cli) | Stdlib closed-loop diagram, illustration, comic-grid, and sequential keyframe generator with binary header and blinded multimodal rubric gates. |
+| **`chronicle`** | **Prashanth Subrahmanyam** | [`agent-skill-forge/skills/chronicle`](https://github.com/ksprashu/agent-skill-forge) | Technical nonfiction storytelling and interactive field books. |
+| **`video-gen`** | **Google DeepMind** | [`gemini-api` CLI Docs](https://aistudio.google.com/docs/cli) | Stdlib arbitrary-length Omni 1.2 Flash video director, boundary keyframe chainer, caption/card compositor, and 2-pass `-14 LUFS` audio mixer with `creative-stack` integration. |
+| **`audio-gen`** | **Google DeepMind & Cloud TTS** | [`gemini-api` CLI Docs](https://aistudio.google.com/docs/cli) | Stdlib Lyria 3.5 music/song engine, Gemini 3.8 TTS & `/v1beta/voices` custom voice engine, Cloud TTS `Chirp 3: HD`, foley/stinger synthesis, and 2-pass `-14 LUFS` broadcast stem mixer. |
 | **Preferred Skills** | **Addy Osmani** | [`addyosmani/agent-skills`](https://github.com/addyosmani/agent-skills) (MIT) | Domain skills for frontend, performance, CI/CD, and debugging, fetched at a pinned SHA from `config/upstream.lock.json`. Not vendored. |
 
 ---

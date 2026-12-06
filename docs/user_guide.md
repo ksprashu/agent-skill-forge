@@ -19,7 +19,7 @@ Available globally or installable in focused sections:
 *   **Cluster C1: Planning & Specification (`plan-spec`)**: `spec`, `plan`, `grill`, `prompt`
 *   **Cluster C2: Quality & Verification (`test-review`)**: `test`, `verify`, `review`, `unslop`
 *   **Cluster C3: Content, Creative & Authoring (`content-creative`)**: `codelab`, `human-voice`, `voice-register`, `image-gen`
-*   **Cluster C4: Knowledge & Governance (`docs-governance`)**: `docs`, `catalog`, `google-oss`, `continuous-alignment`
+*   **Cluster C4: Knowledge & Governance (`docs-governance`)**: `docs`, `catalog`, `google-oss`, `continuous-alignment`, `handoff`
 
 ### 🛠️ Domain Clusters (Preferred Skills)
 Bootstrapped JIT into project workspaces (`.gemini/skills/`) or installed globally. All but `agent-security-posture` come from `addyosmani/agent-skills`, pinned in `config/upstream.lock.json` and fetched into `.upstream/` at install time:
@@ -52,7 +52,7 @@ Bootstrapped JIT into project workspaces (`.gemini/skills/`) or installed global
                │                              │                                  │                              │
                │ C4: Knowledge & Governance   │                                  │ D4: AI & Context             │
                │     /docs, /catalog,         │                                  │     context-engineering      │
-               │     /google-oss, /align      │                                  │                              │
+               │ /google-oss, /align, /handoff│                                  │                              │
                └──────────────────────────────┘                                  └──────────────────────────────┘
 ```
 
@@ -120,12 +120,14 @@ bash scripts/install.sh --all
 *   **`/human-voice`** (`skills/human-voice`): Scans developer tool logs, scrubs PII, and extracts authentic human writing style markers and typing cadence for personalization.
 *   **`voice-register`** (`skills/voice-register`): Applies your voice profile in the right channel register (email, blog, strategy doc, notes) on top of `unslop`. Profile tiers: `.local.md` > `~/.gemini/personas/default/` > `.template.md`.
 *   **`/image-gen`** (`skills/image-gen`): Generates high-fidelity technical architecture diagrams, infographics, and UI graphics using Gemini Flash Image.
+*   **`/chronicle`** (`skills/chronicle`): Turns a technical report, dossier, or architecture brief into a Gladwell/Grant nonfiction chapter or field book, with evidence badges and a Field Notebook checklist.
 
 ### 📚 Cluster C4: Knowledge & Governance (`docs-governance`)
 *   **`/docs`** (`skills/docs`): Generates full SDLC documentation suites and compiles markdown into interactive, 4-theme standalone HTML presentation portals.
 *   **`/catalog`** (`skills/catalog`): Scaffolds and indexes Google Open Knowledge Format (OKF) progressive disclosure knowledge bundles (`.gemini/knowledge/`) for durable codebase memory.
 *   **`/google-oss`** (`skills/google-oss`): Audits codebases for Google Open Source compliance, inserts Apache-2.0 license headers, and sanitizes internal corporate paths.
 *   **`/align`** (`skills/continuous-alignment`): Distills conversation session transcripts into a strict 200-line `AGENTS.md` budget, records living Architecture Decision Records (ADRs), and compiles roadmap visualizers.
+*   **`/handoff`** (`skills/handoff`, alias `/handover`): Packages multi-repository session state, locked decisions, and SHA-256 file digests into `.handoff/HANDOFF.md`, and arms reversible Turn-0 auto-pickup beacons across Google Antigravity (`agy`), Claude Code, OpenAI Codex, and Cursor. See [`skills/handoff/README.md`](../skills/handoff/README.md).
 
 ---
 
@@ -161,6 +163,8 @@ For any substantive engineering, refactoring, or feature development task, invok
 [10. /docs]   ────────► Scaffold SDLC docs & compile standalone HTML portal
       │
 [11. /align]  ────────► Distill session learnings into AGENTS.md & living ADRs
+      │
+[12. /handoff]────────► Package multi-repo baton & arm Turn-0 cross-tool beacons
 ```
 
 ---
@@ -180,6 +184,7 @@ For any substantive engineering, refactoring, or feature development task, invok
 | **Step 9** | **`/review`** | **Adversarial gate before commit.** Evaluates diffs across 5 axes (Correctness, Security, Performance, Architecture, Readability) with line-by-line remediation. |
 | **Step 10**| **`/docs` & `/catalog`** | **Preserves codebase memory.** Documents architecture in the Google Open Knowledge Format (`.gemini/knowledge/`) and compiles 4-theme standalone HTML portals. |
 | **Step 11**| **`/align`** | **Keeps agent memory hot & lean.** Summarizes transcript learnings into the 200-line `AGENTS.md` budget, records living ADRs, and updates project roadmaps. |
+| **Step 12**| **`/handoff`** | **Enables zero-loss cross-harness continuity.** Captures multi-repo git/SHA-256 drift digests into `.handoff/`, validates secret-free workspace-confined state, and arms reversible Turn-0 auto-pickup beacons across harnesses. |
 
 ---
 
@@ -194,6 +199,8 @@ Used when authoring documentation, tutorials, technical blogs, or developer keyn
 5. **`/image-gen`**: Generates high-fidelity visual diagrams and infographics via Gemini Flash Image.
 6. **`/docs`**: Compiles the markdown documentation into an interactive, self-contained single-page HTML portal.
 7. **`/google-oss`**: Verifies Apache-2.0 headers and cleans internal company paths before publication.
+
+For a narrative edition of an existing report or brief, invoke `/chronicle` (a chapter arc, evidence badges, and a Field Notebook) on the draft.
 
 ### B. The Fast Tactical Bugfix Flow
 Used for urgent hotfixes, regression debugging, or localized patches:
@@ -266,8 +273,10 @@ npx skills add ksprashu/agent-skill-forge --skill <skill-name>
 | Scaffolding SDLC doc suite or compiling HTML presentations | Invoke `/docs` & `compile_docs.py` |
 | Extracting developer voice or drafting technical prose | Invoke `/human-voice`, then `voice-register` |
 | Creating step-by-step developer workshops or codelabs | Invoke `/codelab` |
+| Turning a technical report or brief into a nonfiction story or field book | Invoke `/chronicle` |
 | Verifying OSS license compliance and cleaning company paths | Invoke `/google-oss` |
 | Maintaining project vision, rules budget, and living ADRs | Invoke `/align` (`continuous-alignment`) |
+| Switching AI coding tools or pausing a multi-session / multi-repo arc | Invoke `/handoff` (`skills/handoff`) |
 | Adding UI components, styles, or responsive layouts | Bootstrap JIT: `frontend-ui-engineering` |
 | Optimizing database queries, bundle size, or CWV (LCP/INP) | Bootstrap JIT: `performance-optimization` |
 | Building secure auth flows or remediating OWASP/CWE issues | Invoke `/review`; bootstrap JIT: `agent-security-posture` |
