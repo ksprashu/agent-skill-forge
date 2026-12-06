@@ -52,7 +52,7 @@ python3 <skill-dir>/scripts/h2o_gate.py record --state-dir .agents/h2o \
 | :--- | :--- | :--- |
 | 0 | Continue | Hand work to `next_stage`, citing the verdict `#seq` |
 | 3 | Cap reached | Ask the user: stop, or continue |
-| 2 | Invocation error | Unknown gate, DESIGN on the plan gate, or no `freeze` yet |
+| 2 | Invocation error | Unknown gate, or DESIGN on a gate with no DESIGN route (`intent_review`, `plan_review`) |
 
 If the user says continue:
 
