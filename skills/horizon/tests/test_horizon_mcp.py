@@ -18,17 +18,21 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import io
 import json
 import os
+import queue
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import IO, Any, Iterator
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = SKILL_DIR / "scripts"
@@ -37,6 +41,66 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import horizon  # noqa: E402
 import horizon_mcp  # noqa: E402
+
+LIVE_REPLY_TIMEOUT_S = 60.0
+CLI_WORKER_TIMEOUT_S = 120
+
+
+@contextlib.contextmanager
+def _env(**overrides: str | None) -> Iterator[None]:
+    """Set (or unset, with ``None``) environment variables for the block, then restore them."""
+    saved = {key: os.environ.get(key) for key in overrides}
+    try:
+        for key, value in overrides.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        yield
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _readline_with_deadline(stream: IO[bytes], timeout_s: float = LIVE_REPLY_TIMEOUT_S) -> bytes:
+    """Read one line from a child's stdout, failing instead of hanging if it never comes."""
+    lines: queue.Queue[bytes] = queue.Queue(maxsize=1)
+    threading.Thread(target=lambda: lines.put(stream.readline()), daemon=True).start()
+    try:
+        return lines.get(timeout=timeout_s)
+    except queue.Empty:
+        raise AssertionError(f"MCP server sent no reply within {timeout_s}s") from None
+
+
+def _split_content_length_frames(raw: bytes) -> list[Any]:
+    frames: list[Any] = []
+    while raw:
+        header, rest = raw.split(b"\r\n\r\n", 1)
+        length = int(header.split(b":", 1)[1].strip())
+        frames.append(json.loads(rest[:length].decode("utf-8")))
+        raw = rest[length:]
+    return frames
+
+
+def _no_change_verdict(item_id: str) -> dict[str, Any]:
+    return {
+        "schema_version": "1",
+        "evaluated_at": "2026-11-15T18:00:00Z",
+        "summary": "Nothing triggered.",
+        "triggered_count": 0,
+        "not_inspected": [],
+        "decisions": [
+            {
+                "item_id": item_id,
+                "decision": "no_change",
+                "summary": "No change.",
+                "evidence_citations": ["probes[0]"],
+            }
+        ],
+    }
 
 
 def _sample_record(slug: str, title: str, forecast_text: str) -> dict[str, Any]:
@@ -82,6 +146,7 @@ def _record_via_cli_worker(args: tuple[str, str, str]) -> int:
         text=True,
         capture_output=True,
         check=False,
+        timeout=CLI_WORKER_TIMEOUT_S,
     )
     return proc.returncode
 
@@ -173,7 +238,8 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ledger_dir = root / "horizons"
-            outside_file = root / "outside_escape.json"
+            escape_request = ledger_dir / ".." / "escape.json"
+            outside_file = root / "escape.json"
 
             horizon_mcp.dispatch_tool(
                 ledger_dir,
@@ -186,10 +252,12 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
             is_err, payload = horizon_mcp.dispatch_tool(
                 ledger_dir,
                 "horizon_collect_evidence",
-                {"out": str(ledger_dir / ".." / "escape.json")},
+                {"out": str(escape_request)},
             )
             self.assertTrue(is_err)
             self.assertIn("traversal", payload["message"])
+            # The postcondition checks the very file the request named.
+            self.assertEqual(os.path.normpath(escape_request), str(outside_file))
             self.assertFalse(outside_file.exists())
 
             # 2. Bad verdict (contradictory triggered_count) MUST return isError=True.
@@ -305,8 +373,27 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
             self.assertTrue(is_err, payload)
             self.assertIn("git work tree", payload["message"])
 
+            # An empty .git directory is not a repository to git.
+            fake = root / "fake"
+            (fake / ".git").mkdir(parents=True)
+            is_err_fake, fake_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"repo_root": str(fake)}
+            )
+            self.assertTrue(is_err_fake, fake_payload)
+            self.assertIn("git work tree", fake_payload["message"])
+
+            if shutil.which("git") is None:
+                self.skipTest("git not installed")
             repo = root / "repo"
-            (repo / ".git").mkdir(parents=True)
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=30)
+            (repo / "sub").mkdir()
+            is_err_sub, sub_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"repo_root": str(repo / "sub")}
+            )
+            self.assertTrue(is_err_sub, sub_payload)
+            self.assertIn("git work tree", sub_payload["message"])
+
             ok_err, ok_payload = horizon_mcp.dispatch_tool(
                 ledger_dir, "horizon_collect_evidence", {"repo_root": str(repo)}
             )
@@ -435,6 +522,254 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
             self.assertEqual(parsed_reply["id"], 99)
             self.assertEqual(len(parsed_reply["result"]["tools"]), 8)
 
+    def test_record_schema_requires_a_baseline_under_either_spelling(self) -> None:
+        defs = {t["name"]: t for t in horizon_mcp.build_tool_definitions()}
+        self.assertEqual(
+            defs["horizon_record"]["inputSchema"]["anyOf"],
+            [{"required": ["baseline_measurement"]}, {"required": ["baseline"]}],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_dir = Path(tmp) / "horizons"
+            no_baseline = _sample_record("no-baseline-item", "No Baseline", "Forecast body")
+            del no_baseline["baseline_measurement"]
+            is_err, payload = horizon_mcp.dispatch_tool(ledger_dir, "horizon_record", no_baseline)
+            self.assertTrue(is_err, payload)
+            self.assertIn("baseline_measurement", payload["message"])
+
+            alias = {**no_baseline, "baseline": "Alias baseline."}
+            ok_err, ok_payload = horizon_mcp.dispatch_tool(ledger_dir, "horizon_record", alias)
+            self.assertFalse(ok_err, ok_payload)
+            saved = horizon.load_ledger(ledger_dir / "ledger.jsonl")
+            self.assertEqual(saved[0]["baseline_measurement"], "Alias baseline.")
+
+    def test_scratch_guard_follows_relocated_backups_and_keeps_run_archives(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            ledger_dir.mkdir()
+            relocated = root / "relocated_backups"
+            relocated.mkdir()
+            snapshot = relocated / "20261115_abc_settings.json"
+            snapshot.write_text("ORIGINAL SNAPSHOT\n", encoding="utf-8")
+            (ledger_dir / "backups").symlink_to(relocated, target_is_directory=True)
+
+            is_err, payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"out": str(snapshot)}
+            )
+            self.assertTrue(is_err, payload)
+            self.assertIn("protected ledger artifact", payload["message"])
+            self.assertEqual(snapshot.read_text(encoding="utf-8"), "ORIGINAL SNAPSHOT\n")
+
+            first_err, first = horizon_mcp.dispatch_tool(ledger_dir, "horizon_collect_evidence", {})
+            self.assertFalse(first_err, first)
+            archive = Path(first["run_file"])
+            archived_bytes = archive.read_bytes()
+            is_err_run, run_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"out": str(archive)}
+            )
+            self.assertTrue(is_err_run, run_payload)
+            self.assertIn("protected ledger artifact", run_payload["message"])
+            self.assertEqual(archive.read_bytes(), archived_bytes)
+
+            fresh = ledger_dir / "runs" / "fresh-export.json"
+            ok_err, ok_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"out": str(fresh)}
+            )
+            self.assertFalse(ok_err, ok_payload)
+            self.assertEqual(json.loads(fresh.read_text(encoding="utf-8"))["items_evaluated"], 0)
+
+    def test_scratch_exports_leave_a_shared_parent_mode_alone(self) -> None:
+        if os.name != "posix":
+            self.skipTest("POSIX permission check")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_record", _sample_record("shared-item", "Shared", "Forecast body")
+            )
+            shared = root / "shared"
+            shared.mkdir()
+            os.chmod(shared, 0o755)
+
+            out = shared / "evidence.json"
+            is_err, payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"out": str(out)}
+            )
+            self.assertFalse(is_err, payload)
+            saved = shared / "verdict.json"
+            is_err_v, v_payload = horizon_mcp.dispatch_tool(
+                ledger_dir,
+                "horizon_validate_verdict",
+                {"verdict": _no_change_verdict("shared-item"), "save_out": str(saved)},
+            )
+            self.assertFalse(is_err_v, v_payload)
+
+            self.assertEqual(stat.S_IMODE(shared.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE(out.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(saved.stat().st_mode), 0o600)
+            self.assertEqual(json.loads(saved.read_text(encoding="utf-8"))["triggered_count"], 0)
+
+    def test_allow_roots_default_to_operator_roots_and_really_narrow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            narrow = home / ".gemini" / "narrow"
+            narrow.mkdir(parents=True)
+            sibling = home / ".gemini" / "sibling" / "settings.json"
+            sibling.parent.mkdir(parents=True)
+            sibling.write_text("SIBLING\n", encoding="utf-8")
+            extra = root / "operator_extra" / "conf.json"
+            extra.parent.mkdir()
+            extra.write_text("EXTRA\n", encoding="utf-8")
+            ledger_dir = root / "horizons"
+
+            with _env(HOME=str(home), FORGE_HORIZONS_ALLOW_ROOTS=str(extra.parent)):
+                # No allow_roots: the operator's extra root applies without the caller repeating it.
+                ok_err, ok_payload = horizon_mcp.dispatch_tool(
+                    ledger_dir, "horizon_backup_target", {"target": str(extra)}
+                )
+                self.assertFalse(ok_err, ok_payload)
+                self.assertEqual(Path(ok_payload["backup_path"]).read_text(encoding="utf-8"), "EXTRA\n")
+
+                # A narrower list must not quietly re-add the rest of ~/.gemini.
+                is_err, payload = horizon_mcp.dispatch_tool(
+                    ledger_dir,
+                    "horizon_backup_target",
+                    {"target": str(sibling), "allow_roots": [str(narrow)]},
+                )
+                self.assertTrue(is_err, payload)
+                self.assertIn("escapes allowed root", payload["message"])
+
+                wide_err, wide_payload = horizon_mcp.dispatch_tool(
+                    ledger_dir, "horizon_backup_target", {"target": str(sibling)}
+                )
+                self.assertFalse(wide_err, wide_payload)
+                self.assertEqual(wide_payload["target_path"], str(sibling.resolve()))
+
+    def test_record_rejects_global_config_targets_outside_trusted_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            (home / ".gemini").mkdir(parents=True)
+            ledger_dir = root / "horizons"
+            outside = _sample_record("outside-target", "Outside Target", "Forecast body")
+            outside["targets"] = [{"kind": "global_config", "path": str(root / "etc" / "passwd")}]
+            inside = _sample_record("inside-target", "Inside Target", "Forecast body")
+            inside["targets"] = [{"kind": "global_config", "path": "~/.gemini/not-yet/settings.json"}]
+
+            with _env(HOME=str(home), FORGE_HORIZONS_ALLOW_ROOTS=None):
+                is_err, payload = horizon_mcp.dispatch_tool(ledger_dir, "horizon_record", outside)
+                self.assertTrue(is_err, payload)
+                self.assertIn("outside the roots this server trusts", payload["message"])
+                self.assertFalse((ledger_dir / "ledger.jsonl").exists())
+
+                ok_err, ok_payload = horizon_mcp.dispatch_tool(ledger_dir, "horizon_record", inside)
+                self.assertFalse(ok_err, ok_payload)
+                self.assertEqual(
+                    [it["id"] for it in horizon.load_ledger(ledger_dir / "ledger.jsonl")], ["inside-target"]
+                )
+
+    def test_evidence_and_verdict_files_must_hold_json_objects(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_record", _sample_record("object-item", "Object", "Forecast body")
+            )
+            null_evidence = root / "null_evidence.json"
+            null_evidence.write_text("null\n", encoding="utf-8")
+            list_verdict = root / "list_verdict.json"
+            list_verdict.write_text("[]\n", encoding="utf-8")
+
+            is_err, payload = horizon_mcp.dispatch_tool(
+                ledger_dir,
+                "horizon_validate_verdict",
+                {"verdict": _no_change_verdict("object-item"), "evidence": str(null_evidence)},
+            )
+            self.assertTrue(is_err, payload)
+            self.assertEqual(payload["message"], "evidence file must contain a JSON object, got NoneType.")
+
+            is_err_v, v_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_validate_verdict", {"verdict": str(list_verdict)}
+            )
+            self.assertTrue(is_err_v, v_payload)
+            self.assertEqual(v_payload["message"], "verdict file must contain a JSON object, got list.")
+
+    def test_boolean_flags_reject_non_booleans(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_dir = Path(tmp) / "horizons"
+            for tool, key in (
+                ("horizon_collect_evidence", "reconcile_prs"),
+                ("horizon_render_index", "check"),
+            ):
+                for bad in ("false", 0, None):
+                    is_err, payload = horizon_mcp.dispatch_tool(ledger_dir, tool, {key: bad})
+                    self.assertTrue(is_err, (tool, bad, payload))
+                    self.assertEqual(payload["message"], f"{key} must be a JSON boolean.")
+            self.assertFalse((ledger_dir / "runs").exists())
+
+    def test_io_errors_return_tool_errors_and_skip_the_run_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_record", _sample_record("io-item", "IO", "Forecast body")
+            )
+            blocker = root / "blocker"
+            blocker.write_text("not a directory\n", encoding="utf-8")
+
+            is_err, payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"out": str(blocker / "evidence.json")}
+            )
+            self.assertTrue(is_err, payload)
+            self.assertIn("is not a writable directory", payload["message"])
+            self.assertFalse((ledger_dir / "runs").exists())
+
+            call = {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "horizon_validate_verdict",
+                    "arguments": {
+                        "verdict": _no_change_verdict("io-item"),
+                        "save_out": str(blocker / "verdict.json"),
+                    },
+                },
+            }
+            ping = {"jsonrpc": "2.0", "id": 4, "method": "ping"}
+            out_buf = io.BytesIO()
+            rc = horizon_mcp.serve_stdio(
+                ledger_dir,
+                instream=io.BytesIO((json.dumps(call) + "\n" + json.dumps(ping) + "\n").encode("utf-8")),
+                outstream=out_buf,
+            )
+            self.assertEqual(rc, 0)
+            replies = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines()]
+            self.assertEqual(len(replies), 2)
+            self.assertTrue(replies[0]["result"]["isError"])
+            self.assertEqual(json.loads(replies[0]["result"]["content"][0]["text"])["error"], "OSError")
+            self.assertEqual(replies[1], {"jsonrpc": "2.0", "id": 4, "result": {}})
+
+    def test_parse_errors_answer_in_the_failed_frames_framing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_dir = Path(tmp) / "horizons"
+            bad_body = b"{not json"
+            ping = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "ping"}).encode("utf-8")
+            in_bytes = (
+                f"Content-Length: {len(bad_body)}\r\n\r\n".encode("ascii")
+                + bad_body
+                + f"Content-Length: {len(ping)}\r\n\r\n".encode("ascii")
+                + ping
+            )
+            out_buf = io.BytesIO()
+            rc = horizon_mcp.serve_stdio(ledger_dir, instream=io.BytesIO(in_bytes), outstream=out_buf)
+            self.assertEqual(rc, 0)
+            frames = _split_content_length_frames(out_buf.getvalue())
+            self.assertEqual(len(frames), 2)
+            self.assertEqual(frames[0]["error"]["code"], -32700)
+            self.assertEqual(frames[1], {"jsonrpc": "2.0", "id": 5, "result": {}})
+
     def test_t5_live_mcp_subprocess_and_concurrent_cli_processes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ledger_dir = Path(tmp) / "shared_horizons"
@@ -452,7 +787,7 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
                 init_msg = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}
                 mcp_proc.stdin.write((json.dumps(init_msg) + "\n").encode("utf-8"))
                 mcp_proc.stdin.flush()
-                init_resp = json.loads(mcp_proc.stdout.readline().decode("utf-8"))
+                init_resp = json.loads(_readline_with_deadline(mcp_proc.stdout).decode("utf-8"))
                 self.assertEqual(init_resp["result"]["serverInfo"]["name"], "horizon")
 
                 # Fire 6 concurrent CLI processes while interleaving 4 MCP record calls on the SAME ledger!
@@ -475,11 +810,11 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
                         }
                         mcp_proc.stdin.write((json.dumps(call_msg) + "\n").encode("utf-8"))
                         mcp_proc.stdin.flush()
-                        call_resp = json.loads(mcp_proc.stdout.readline().decode("utf-8"))
+                        call_resp = json.loads(_readline_with_deadline(mcp_proc.stdout).decode("utf-8"))
                         self.assertFalse(call_resp["result"]["isError"], call_resp)
 
                     for fut in futs:
-                        self.assertEqual(fut.result(), 0)
+                        self.assertEqual(fut.result(timeout=CLI_WORKER_TIMEOUT_S), 0)
 
                 # Verify all 10 concurrent items persisted cleanly and INDEX.md is byte-fresh!
                 chk_msg = {
@@ -490,13 +825,17 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
                 }
                 mcp_proc.stdin.write((json.dumps(chk_msg) + "\n").encode("utf-8"))
                 mcp_proc.stdin.flush()
-                chk_resp = json.loads(mcp_proc.stdout.readline().decode("utf-8"))
+                chk_resp = json.loads(_readline_with_deadline(mcp_proc.stdout).decode("utf-8"))
                 self.assertFalse(chk_resp["result"]["isError"], chk_resp)
                 chk_info = json.loads(chk_resp["result"]["content"][0]["text"])
                 self.assertEqual(chk_info["item_count"], 10)
             finally:
                 mcp_proc.stdin.close()
-                mcp_proc.wait(timeout=5)
+                try:
+                    mcp_proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    mcp_proc.kill()
+                    mcp_proc.wait(timeout=5)
                 if mcp_proc.stderr:
                     mcp_proc.stderr.close()
                 mcp_proc.stdout.close()

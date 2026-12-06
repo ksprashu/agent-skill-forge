@@ -167,9 +167,20 @@ def ensure_secure_dir(path: Path) -> Path:
     return path
 
 
-def atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
-    """Atomically write ``data`` to ``path`` via sibling temp file and ``os.replace``."""
-    ensure_secure_dir(path.parent)
+def atomic_write_bytes(
+    path: Path, data: bytes, *, mode: int = 0o600, secure_parent: bool = True
+) -> None:
+    """Atomically write ``data`` to ``path`` via sibling temp file and ``os.replace``.
+
+    ``secure_parent`` forces ``0o700`` on the parent directory, which is right for
+    ledger state. Scratch exports (``--out``, ``save_out``) pass ``False`` so a
+    shared directory such as ``/tmp`` or the caller's cwd keeps its own mode; the
+    file itself still lands with ``mode``.
+    """
+    if secure_parent:
+        ensure_secure_dir(path.parent)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp_path = Path(tmp_name)
     try:
@@ -188,9 +199,11 @@ def atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
         raise
 
 
-def atomic_write_text(path: Path, text: str, *, mode: int = 0o600) -> None:
+def atomic_write_text(
+    path: Path, text: str, *, mode: int = 0o600, secure_parent: bool = True
+) -> None:
     """Atomically write UTF-8 text to ``path`` with ``0o600`` permissions."""
-    atomic_write_bytes(path, text.encode("utf-8"), mode=mode)
+    atomic_write_bytes(path, text.encode("utf-8"), mode=mode, secure_parent=secure_parent)
 
 
 @contextlib.contextmanager
@@ -633,6 +646,7 @@ def cmd_collect_evidence(
     out_path: Path | None = None,
     repo_root: Path | None = None,
     allow_roots: Sequence[str] = (),
+    include_default_root: bool = True,
     item_id_filter: str | None = None,
     reconcile_prs: bool = False,
     timeout: int = horizon_probes.DEFAULT_TIMEOUT_S,
@@ -652,7 +666,7 @@ def cmd_collect_evidence(
 
     resolved_repo_root = (repo_root or Path.cwd()).resolve()
     resolved_allow_roots = [
-        (Path.home() / ".gemini").resolve(),
+        *([(Path.home() / ".gemini").resolve()] if include_default_root else []),
         *(Path(os.path.expanduser(r)).resolve() for r in allow_roots),
     ]
 
@@ -810,7 +824,7 @@ def cmd_collect_evidence(
     serialized = json.dumps(evidence, indent=2) + "\n"
     atomic_write_text(run_file, serialized, mode=0o600)
     if out_path is not None:
-        atomic_write_text(out_path, serialized, mode=0o600)
+        atomic_write_text(out_path, serialized, mode=0o600, secure_parent=False)
     evidence["run_file"] = str(run_file)
     return evidence
 
@@ -950,10 +964,16 @@ def cmd_backup_target(
     ledger_dir: Path,
     target_arg: str,
     allow_roots: Sequence[str] = (),
+    *,
+    include_default_root: bool = True,
 ) -> dict[str, Any]:
-    """Snapshot a confined global config target with SHA-256 verification and ``0o600`` mode."""
+    """Snapshot a confined global config target with SHA-256 verification and ``0o600`` mode.
+
+    ``~/.gemini`` is always allowed unless ``include_default_root`` is ``False``,
+    which the MCP server uses so a caller's narrower ``allow_roots`` really narrow.
+    """
     allowed_roots = [
-        (Path.home() / ".gemini").resolve(),
+        *([(Path.home() / ".gemini").resolve()] if include_default_root else []),
         *(Path(os.path.expanduser(r)).resolve() for r in allow_roots),
     ]
     try:
