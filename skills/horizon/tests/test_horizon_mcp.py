@@ -21,13 +21,14 @@ import concurrent.futures
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = SKILL_DIR / "scripts"
@@ -226,20 +227,181 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
         if os.name != "posix":
             self.skipTest("POSIX permission check")
         with tempfile.TemporaryDirectory() as tmp:
+            # chmod bumps st_ctime even when the mode is unchanged, so an untouched
+            # ctime proves no chmod ran. Confirm the filesystem's ctime resolution
+            # can show that before relying on it.
+            probe_dir = Path(tmp) / "ctime_probe"
+            probe_dir.mkdir(mode=0o700)
+            before_probe = probe_dir.stat().st_ctime_ns
+            time.sleep(0.05)
+            os.chmod(probe_dir, 0o700)
+            if probe_dir.stat().st_ctime_ns == before_probe:
+                self.skipTest("filesystem ctime too coarse to observe a redundant chmod")
+
             secure_dir = Path(tmp) / "already_secure"
             secure_dir.mkdir(mode=0o700)
             os.chmod(secure_dir, 0o700)
-
-            with mock.patch("os.chmod", wraps=os.chmod) as spy_chmod:
-                horizon.ensure_secure_dir(secure_dir)
-                spy_chmod.assert_not_called()
+            before = secure_dir.stat().st_ctime_ns
+            time.sleep(0.05)
+            horizon.ensure_secure_dir(secure_dir)
+            self.assertEqual(secure_dir.stat().st_ctime_ns, before)
+            self.assertEqual(stat.S_IMODE(secure_dir.stat().st_mode), 0o700)
 
             loose_dir = Path(tmp) / "loose_dir"
             loose_dir.mkdir(mode=0o755)
             os.chmod(loose_dir, 0o755)
-            with mock.patch("os.chmod", wraps=os.chmod) as spy_chmod_fix:
-                horizon.ensure_secure_dir(loose_dir)
-                spy_chmod_fix.assert_called_once_with(loose_dir, 0o700)
+            horizon.ensure_secure_dir(loose_dir)
+            self.assertEqual(stat.S_IMODE(loose_dir.stat().st_mode), 0o700)
+
+    def test_caller_allow_roots_cannot_escape_operator_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            secret_dir = root / "secrets"
+            secret_dir.mkdir()
+            secret = secret_dir / "id_rsa"
+            secret.write_text("PRIVATE KEY MATERIAL\n", encoding="utf-8")
+            saved_env = os.environ.pop("FORGE_HORIZONS_ALLOW_ROOTS", None)
+            try:
+                is_err, payload = horizon_mcp.dispatch_tool(
+                    ledger_dir,
+                    "horizon_backup_target",
+                    {"target": str(secret), "allow_roots": [str(secret_dir)]},
+                )
+                self.assertTrue(is_err, payload)
+                self.assertIn("outside the roots this server trusts", payload["message"])
+                self.assertFalse((ledger_dir / "backups").exists())
+
+                is_err_ev, ev_payload = horizon_mcp.dispatch_tool(
+                    ledger_dir, "horizon_collect_evidence", {"allow_roots": ["/"]}
+                )
+                self.assertTrue(is_err_ev, ev_payload)
+                self.assertIn("outside the roots this server trusts", ev_payload["message"])
+
+                # The operator, not the caller, can widen the trusted set.
+                os.environ["FORGE_HORIZONS_ALLOW_ROOTS"] = str(secret_dir)
+                ok_err, ok_payload = horizon_mcp.dispatch_tool(
+                    ledger_dir,
+                    "horizon_backup_target",
+                    {"target": str(secret), "allow_roots": [str(secret_dir)]},
+                )
+                self.assertFalse(ok_err, ok_payload)
+                self.assertEqual(
+                    Path(ok_payload["backup_path"]).read_text(encoding="utf-8"), "PRIVATE KEY MATERIAL\n"
+                )
+            finally:
+                if saved_env is None:
+                    os.environ.pop("FORGE_HORIZONS_ALLOW_ROOTS", None)
+                else:
+                    os.environ["FORGE_HORIZONS_ALLOW_ROOTS"] = saved_env
+
+    def test_repo_root_must_be_a_git_work_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_dir = root / "horizons"
+            is_err, payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"repo_root": "/"}
+            )
+            self.assertTrue(is_err, payload)
+            self.assertIn("git work tree", payload["message"])
+
+            repo = root / "repo"
+            (repo / ".git").mkdir(parents=True)
+            ok_err, ok_payload = horizon_mcp.dispatch_tool(
+                ledger_dir, "horizon_collect_evidence", {"repo_root": str(repo)}
+            )
+            self.assertFalse(ok_err, ok_payload)
+            self.assertEqual(ok_payload["items_evaluated"], 0)
+
+    def test_scratch_writes_cannot_replace_ledger_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_dir = Path(tmp) / "horizons"
+            horizon_mcp.dispatch_tool(
+                ledger_dir,
+                "horizon_record",
+                _sample_record("guarded-item", "Guarded Item", "Forecast body"),
+            )
+            ledger_before = (ledger_dir / "ledger.jsonl").read_bytes()
+            index_before = (ledger_dir / "INDEX.md").read_bytes()
+            (ledger_dir / "backups").mkdir(exist_ok=True)
+
+            for target in (
+                ledger_dir / "ledger.jsonl",
+                ledger_dir / "INDEX.md",
+                ledger_dir / ".ledger.lock",
+                ledger_dir / "backups" / "planted.json",
+                ledger_dir,
+            ):
+                is_err, payload = horizon_mcp.dispatch_tool(
+                    ledger_dir, "horizon_collect_evidence", {"out": str(target)}
+                )
+                self.assertTrue(is_err, (target, payload))
+                self.assertIn("protected ledger artifact", payload["message"])
+
+            verdict = {
+                "schema_version": "1",
+                "evaluated_at": "2026-11-15T18:00:00Z",
+                "summary": "Nothing triggered.",
+                "triggered_count": 0,
+                "not_inspected": [],
+                "decisions": [
+                    {
+                        "item_id": "guarded-item",
+                        "decision": "no_change",
+                        "summary": "No change.",
+                        "evidence_citations": ["probes[0]"],
+                    }
+                ],
+            }
+            is_err_v, v_payload = horizon_mcp.dispatch_tool(
+                ledger_dir,
+                "horizon_validate_verdict",
+                {"verdict": verdict, "save_out": str(ledger_dir / "ledger.jsonl")},
+            )
+            self.assertTrue(is_err_v, v_payload)
+            self.assertIn("protected ledger artifact", v_payload["message"])
+
+            self.assertEqual((ledger_dir / "ledger.jsonl").read_bytes(), ledger_before)
+            self.assertEqual((ledger_dir / "INDEX.md").read_bytes(), index_before)
+            self.assertFalse((ledger_dir / "backups" / "planted.json").exists())
+            self.assertEqual(len(horizon.load_ledger(ledger_dir / "ledger.jsonl")), 1)
+
+    def test_malformed_arguments_return_tool_errors_and_server_survives_null(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_dir = Path(tmp) / "horizons"
+            for bad_timeout in (True, None, "30", [5], 0, 121):
+                is_err, payload = horizon_mcp.dispatch_tool(
+                    ledger_dir, "horizon_collect_evidence", {"timeout": bad_timeout}
+                )
+                self.assertTrue(is_err, (bad_timeout, payload))
+                self.assertIn("timeout", payload["message"])
+
+            is_err_note, note_payload = horizon_mcp.dispatch_tool(
+                ledger_dir,
+                "horizon_record_action",
+                {"id": "some-item", "status": "landed", "note": 123},
+            )
+            self.assertTrue(is_err_note, note_payload)
+            self.assertEqual(note_payload["message"], "note must be a string.")
+
+            # A JSON null payload is a bad request, not EOF: the server must answer it
+            # and keep serving the ping that follows.
+            ping = {"jsonrpc": "2.0", "id": 7, "method": "ping"}
+            bad_call = {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {"name": "horizon_record_action", "arguments": {"id": "x-item", "status": "landed", "pr_url": 5}},
+            }
+            in_bytes = ("null\n" + json.dumps(bad_call) + "\n" + json.dumps(ping) + "\n").encode("utf-8")
+            out_buf = io.BytesIO()
+            rc = horizon_mcp.serve_stdio(ledger_dir, instream=io.BytesIO(in_bytes), outstream=out_buf)
+            self.assertEqual(rc, 0)
+            replies = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines() if line.strip()]
+            self.assertEqual(len(replies), 3)
+            self.assertEqual(replies[0]["error"]["code"], -32600)
+            self.assertTrue(replies[1]["result"]["isError"])
+            self.assertEqual(replies[2], {"jsonrpc": "2.0", "id": 7, "result": {}})
 
     def test_stdio_framing_both_newline_and_content_length(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -142,12 +142,12 @@ def build_tool_definitions() -> list[dict[str, Any]]:
                 "properties": {
                     "repo_root": {
                         "type": "string",
-                        "description": "Repository root for confining repo-scoped file_anchor probes.",
+                        "description": "Root of a git work tree for confining repo-scoped file_anchor probes.",
                     },
                     "allow_roots": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Additional allowed roots for global_config file_anchor probes.",
+                        "description": "Narrower roots for global_config file_anchor probes; each must sit inside ~/.gemini or $FORGE_HORIZONS_ALLOW_ROOTS.",
                     },
                     "id": {
                         "type": "string",
@@ -165,7 +165,7 @@ def build_tool_definitions() -> list[dict[str, Any]]:
                     },
                     "out": {
                         "type": "string",
-                        "description": "Optional output file path (must reside inside ledger_dir or system temp dir).",
+                        "description": "Optional output file path inside ledger_dir or system temp dir (never ledger.jsonl, INDEX.md or backups/).",
                     },
                 },
                 "additionalProperties": False,
@@ -185,7 +185,7 @@ def build_tool_definitions() -> list[dict[str, Any]]:
                     },
                     "save_out": {
                         "type": "string",
-                        "description": "Optional path inside ledger_dir/temp dir to persist a valid verdict.",
+                        "description": "Optional path inside ledger_dir/temp dir to persist a valid verdict (never ledger.jsonl, INDEX.md or backups/).",
                     },
                 },
                 "required": ["verdict"],
@@ -200,12 +200,12 @@ def build_tool_definitions() -> list[dict[str, Any]]:
                 "properties": {
                     "target": {
                         "type": "string",
-                        "description": "Target file path confined to ~/.gemini or allow_roots.",
+                        "description": "Target file path confined to ~/.gemini or $FORGE_HORIZONS_ALLOW_ROOTS.",
                     },
                     "allow_roots": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Additional allowed root directories for target confinement.",
+                        "description": "Narrower roots for target confinement; each must sit inside ~/.gemini or $FORGE_HORIZONS_ALLOW_ROOTS.",
                     },
                 },
                 "required": ["target"],
@@ -268,7 +268,24 @@ def _allowed_scratch_roots(ledger_dir: Path) -> list[Path]:
     return roots
 
 
-def _confine_scratch_or_ledger_path(raw_path: str, ledger_dir: Path, label: str) -> Path:
+def _protected_ledger_artifact(resolved: Path, ledger_dir: Path) -> bool:
+    """Return True for ledger state a scratch write must never replace."""
+    ledger_root = ledger_dir.resolve()
+    protected_files = {
+        ledger_root / "ledger.jsonl",
+        ledger_root / "INDEX.md",
+        ledger_root / ".ledger.lock",
+    }
+    return resolved in protected_files or resolved.is_relative_to(ledger_root / "backups")
+
+
+def _confine_scratch_or_ledger_path(
+    raw_path: str,
+    ledger_dir: Path,
+    label: str,
+    *,
+    for_write: bool = False,
+) -> Path:
     if not isinstance(raw_path, str) or not raw_path.strip() or "\x00" in raw_path:
         raise horizon.CliUsageError(f"{label} must be a non-empty path string.")
     expanded = Path(os.path.expanduser(raw_path.strip()))
@@ -280,7 +297,80 @@ def _confine_scratch_or_ledger_path(raw_path: str, ledger_dir: Path, label: str)
         raise horizon.CliUsageError(
             f"{label} must reside inside ledger directory ({horizon_probes.contract_home(ledger_dir)}) or system temp dir."
         )
+    if for_write and (
+        resolved in allowed or resolved.is_dir() or _protected_ledger_artifact(resolved, ledger_dir)
+    ):
+        raise horizon.CliUsageError(
+            f"{label} may not target a directory or protected ledger artifact "
+            f"({horizon_probes.contract_home(resolved)})."
+        )
     return resolved
+
+
+def _operator_allow_roots() -> list[Path]:
+    """Roots the host operator trusts for ``global_config`` targets and probes.
+
+    ``~/.gemini`` is always allowed. The operator who launches the server can add
+    more through ``$FORGE_HORIZONS_ALLOW_ROOTS`` (``os.pathsep``-separated). An MCP
+    caller can never widen this set, because the caller may be a sandboxed
+    conversation with less trust than the process serving it.
+    """
+    roots = [(Path.home() / ".gemini").resolve()]
+    raw = os.environ.get("FORGE_HORIZONS_ALLOW_ROOTS", "")
+    for entry in raw.split(os.pathsep):
+        if entry.strip():
+            roots.append(Path(os.path.expanduser(entry.strip())).resolve())
+    return roots
+
+
+def _confine_caller_allow_roots(raw: Any) -> list[str]:
+    """Validate caller-supplied ``allow_roots`` and keep them inside operator roots."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or any(not isinstance(x, str) or not x.strip() for x in raw):
+        raise horizon.CliUsageError("allow_roots must be a list of path strings.")
+    operator_roots = _operator_allow_roots()
+    confined: list[str] = []
+    for entry in raw:
+        if "\x00" in entry:
+            raise horizon.CliUsageError("allow_roots entries may not contain null bytes.")
+        resolved = Path(os.path.expanduser(entry.strip())).resolve()
+        if not any(resolved.is_relative_to(root) for root in operator_roots):
+            raise horizon.CliUsageError(
+                f"allow_roots entry {horizon_probes.contract_home(resolved)!r} is outside the roots this "
+                f"server trusts ({[horizon_probes.contract_home(r) for r in operator_roots]}); "
+                "set $FORGE_HORIZONS_ALLOW_ROOTS where the server is launched to widen them."
+            )
+        confined.append(str(resolved))
+    return confined
+
+
+def _confine_repo_root(raw: Any) -> Path:
+    """A caller-supplied ``repo_root`` must be the top of a git work tree."""
+    if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
+        raise horizon.CliUsageError("repo_root must be a non-empty path string.")
+    resolved = Path(os.path.expanduser(raw.strip())).resolve()
+    if not resolved.is_dir() or not (resolved / ".git").exists():
+        raise horizon.CliUsageError(
+            f"repo_root {horizon_probes.contract_home(resolved)!r} must be the root of a git work tree."
+        )
+    return resolved
+
+
+def _optional_str(args: Mapping[str, Any], key: str) -> str | None:
+    value = args.get(key)
+    if value is None or isinstance(value, str):
+        return value
+    raise horizon.CliUsageError(f"{key} must be a string.")
+
+
+def _bounded_timeout(args: Mapping[str, Any]) -> int:
+    value = args.get("timeout", horizon_probes.DEFAULT_TIMEOUT_S)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise horizon.CliUsageError("timeout must be an integer number of seconds.")
+    if value < 1 or value > 120:
+        raise horizon.CliUsageError("timeout must be between 1 and 120 seconds.")
+    return value
 
 
 def _coerce_doc_or_path(val: Any, ledger_dir: Path, label: str) -> Any:
@@ -332,28 +422,20 @@ def dispatch_tool(
             return False, horizon.cmd_record(ledger_dir, payload)
 
         if tool_name == "horizon_collect_evidence":
-            timeout = int(args.get("timeout", horizon_probes.DEFAULT_TIMEOUT_S))
-            if timeout < 1 or timeout > 120:
-                raise horizon.CliUsageError("timeout must be between 1 and 120 seconds.")
+            timeout = _bounded_timeout(args)
             out_path = (
-                _confine_scratch_or_ledger_path(str(args["out"]), ledger_dir, "out")
+                _confine_scratch_or_ledger_path(args["out"], ledger_dir, "out", for_write=True)
                 if args.get("out")
                 else None
             )
-            repo_root = (
-                Path(os.path.expanduser(str(args["repo_root"]))).resolve()
-                if args.get("repo_root")
-                else None
-            )
-            allow_roots_raw = args.get("allow_roots") or []
-            if not isinstance(allow_roots_raw, list) or any(not isinstance(x, str) for x in allow_roots_raw):
-                raise horizon.CliUsageError("allow_roots must be a list of path strings.")
+            repo_root = _confine_repo_root(args["repo_root"]) if args.get("repo_root") else None
+            item_id = _optional_str(args, "id")
             return False, horizon.cmd_collect_evidence(
                 ledger_dir,
                 out_path=out_path,
                 repo_root=repo_root,
-                allow_roots=allow_roots_raw,
-                item_id_filter=str(args["id"]) if args.get("id") else None,
+                allow_roots=_confine_caller_allow_roots(args.get("allow_roots")),
+                item_id_filter=item_id or None,
                 reconcile_prs=bool(args.get("reconcile_prs", False)),
                 timeout=timeout,
             )
@@ -379,7 +461,9 @@ def dispatch_tool(
 
             saved_to: str | None = None
             if args.get("save_out"):
-                save_path = _confine_scratch_or_ledger_path(str(args["save_out"]), ledger_dir, "save_out")
+                save_path = _confine_scratch_or_ledger_path(
+                    args["save_out"], ledger_dir, "save_out", for_write=True
+                )
                 horizon.atomic_write_text(save_path, json.dumps(verdict_obj, indent=2) + "\n", mode=0o600)
                 saved_to = str(save_path)
             result: dict[str, Any] = {
@@ -397,20 +481,19 @@ def dispatch_tool(
             target = args.get("target")
             if not isinstance(target, str) or not target.strip():
                 raise horizon.CliUsageError("Missing required 'target' path.")
-            allow_roots_raw = args.get("allow_roots") or []
-            if not isinstance(allow_roots_raw, list) or any(not isinstance(x, str) for x in allow_roots_raw):
-                raise horizon.CliUsageError("allow_roots must be a list of path strings.")
-            return False, horizon.cmd_backup_target(ledger_dir, target, allow_roots=allow_roots_raw)
+            return False, horizon.cmd_backup_target(
+                ledger_dir, target, allow_roots=_confine_caller_allow_roots(args.get("allow_roots"))
+            )
 
         if tool_name == "horizon_record_action":
             return False, horizon.cmd_record_action(
                 ledger_dir,
-                item_id=str(args.get("id", "")),
-                new_status=str(args.get("status", "")),
-                pr_url=args.get("pr_url"),
-                backup_path=args.get("backup_path"),
-                override_reason=args.get("override_reason"),
-                note=args.get("note"),
+                item_id=_optional_str(args, "id") or "",
+                new_status=_optional_str(args, "status") or "",
+                pr_url=_optional_str(args, "pr_url"),
+                backup_path=_optional_str(args, "backup_path"),
+                override_reason=_optional_str(args, "override_reason"),
+                note=_optional_str(args, "note"),
             )
 
         if tool_name == "horizon_render_index":
@@ -420,6 +503,10 @@ def dispatch_tool(
         raise horizon.CliUsageError(f"Unknown Horizon MCP tool: {tool_name!r}")
     except (horizon.CliUsageError, horizon.ValidationFailure, ValueError) as exc:
         return True, {"error": type(exc).__name__, "message": str(exc)}
+    except (TypeError, AttributeError, KeyError) as exc:
+        # A malformed argument shape must come back as a tool error, never kill the
+        # stdio loop that every other conversation shares.
+        return True, {"error": "InvalidArguments", "message": f"{type(exc).__name__}: {exc}"}
 
 
 def handle_rpc_message(ledger_dir: Path, msg: Any) -> dict[str, Any] | None:
@@ -575,7 +662,9 @@ def serve_stdio(
             _write_message(writer, err_resp, last_framing)
             continue
 
-        if msg is None or framing is None:
+        if framing is None:
+            # True EOF. A JSON ``null`` payload arrives with a framing and is
+            # answered as an invalid request below instead of ending the server.
             return 0
         last_framing = framing
         response = handle_rpc_message(ledger_dir, msg)
