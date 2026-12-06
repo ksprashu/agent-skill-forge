@@ -9,6 +9,15 @@ CONFIG = json.loads((SKILL_DIR / "swarm.config.json").read_text())
 SKILL = (SKILL_DIR / "SKILL.md").read_text()
 
 
+def _first_code_span(cell):
+    match = re.search(r"`([^`]+)`", cell or "")
+    return match.group(1) if match else None
+
+
+def _expected_models():
+    return {name: role["model"] for name, role in CONFIG["roles"].items()}
+
+
 def _table_rows():
     rows = {}
     for line in SKILL.splitlines():
@@ -58,19 +67,25 @@ def test_code_reviews_run_in_order_and_rework_reruns_all():
 
 def test_skill_table_matches_config_models():
     rows = _table_rows()
-    for name, role in CONFIG["roles"].items():
-        assert name in rows, f"{name} missing from SKILL.md role table"
-        assert f"`{role['model']}`" in rows[name], name
+    documented = {name: _first_code_span(rows.get(name)) for name in CONFIG["roles"]}
+    assert documented == _expected_models()
 
 
 def test_stage_transitions_point_at_known_stages():
     ids = {stage["id"] for stage in CONFIG["stages"]} | {"output"}
-    for stage in CONFIG["stages"]:
-        for key in ("next", "on_good", "on_not_good", "on_design_defect", "on_fail"):
-            if key in stage:
-                assert stage[key] in ids, (stage["id"], key)
-        if stage["owner"] != "coordinator":
-            assert stage["owner"] in CONFIG["roles"], stage["id"]
+    dangling = [
+        (stage["id"], key, stage[key])
+        for stage in CONFIG["stages"]
+        for key in ("next", "on_good", "on_not_good", "on_design_defect", "on_fail")
+        if key in stage and stage[key] not in ids
+    ]
+    unknown_owners = [
+        (stage["id"], stage["owner"])
+        for stage in CONFIG["stages"]
+        if stage["owner"] != "coordinator" and stage["owner"] not in CONFIG["roles"]
+    ]
+    assert dangling == []
+    assert unknown_owners == []
 
 
 def test_loop_is_capped():
@@ -89,23 +104,31 @@ def test_every_reference_is_explicitly_read():
 
 
 def test_full_documentation_exists():
-    for name in ("README.md", "DESIGN.md", "scripts/h2o_gate.py"):
-        assert (SKILL_DIR / name).is_file(), name
+    headings = {
+        name: (SKILL_DIR / name).read_text().splitlines()[0]
+        for name in ("README.md", "DESIGN.md")
+    }
+    assert headings == {"README.md": "# H2O", "DESIGN.md": "# H2O: design notes"}
+    script_lines = (SKILL_DIR / "scripts" / "h2o_gate.py").read_text().splitlines()
+    assert script_lines[0] == "#!/usr/bin/env python3"
 
 
 def test_readme_and_models_reference_match_config():
     for doc in ("README.md", "references/models.md"):
         text = (SKILL_DIR / doc).read_text()
-        for name, role in CONFIG["roles"].items():
+        documented = {}
+        for name in CONFIG["roles"]:
             row = next((l for l in text.splitlines() if l.startswith(f"| `{name}` |")), None)
-            assert row is not None, f"{name} missing from {doc}"
-            assert f"`{role['model']}`" in row, (doc, name)
+            model_cell = row.split("|")[2] if row else None
+            documented[name] = _first_code_span(model_cell)
+        assert documented == _expected_models(), doc
 
 
 def test_gate_commands_named_in_skill_exist_in_script():
     script = (SKILL_DIR / "scripts" / "h2o_gate.py").read_text()
-    for command in set(re.findall(r"h2o_gate\.py (\w[\w-]*)", SKILL)):
-        assert f'add_parser("{command}"' in script, command
+    defined = set(re.findall(r'add_parser\("([\w-]+)"', script))
+    named = set(re.findall(r"h2o_gate\.py (\w[\w-]*)", SKILL))
+    assert named - defined == set()
 
 
 # Split so this file never matches itself.
@@ -125,5 +148,9 @@ def test_no_corp_catalogue_identifiers_in_skill():
 
 
 def test_skill_declares_its_own_model_ruleset():
-    assert "own model ruleset" in SKILL
-    assert "own model ruleset" in (SKILL_DIR / "references" / "models.md").read_text()
+    models_ref = (SKILL_DIR / "references" / "models.md").read_text()
+    counts = {
+        "SKILL.md": len(re.findall(r"\*\*H2O has its own model ruleset", SKILL)),
+        "references/models.md": len(re.findall(r"\*\*H2O has its own model ruleset", models_ref)),
+    }
+    assert counts == {"SKILL.md": 1, "references/models.md": 1}

@@ -21,7 +21,7 @@ Check whether requirements are >= 90% clear with no ambiguity, contradictions, m
 or unstated assumptions that would force the planner to guess.
 Report only; never edit files. End with the verdict block from references/verdicts.md
 (cite REQUIREMENTS.md:line in Evidence; for NOT GOOD, list each open question as a numbered finding),
-then run `h2o_gate.py verdict --file -` on your own verdict and fix it until it exits 0 or 1.
+then run `h2o_gate.py verdict --file -` on your own verdict and fix it until the `"verdict"` it prints is not `"MALFORMED"` (exit 1 alone does not tell NOT GOOD from MALFORMED).
 ```
 
 ## criteria-writer (`gemini-4-hydrogen-high`)
@@ -57,7 +57,7 @@ You are an adversarial reviewer. Attack the plan in .agents/h2o/PLAN.md (#<seq>)
 Open the files the plan names and check its assumptions against the real code.
 Look for: missed criteria, wrong assumptions, a simpler approach, risky changes, missing tests.
 Report only; never edit files. End with the verdict block from references/verdicts.md,
-then run `h2o_gate.py verdict --file -` on your own verdict and fix it until it exits 0 or 1 (not MALFORMED).
+then run `h2o_gate.py verdict --file -` on your own verdict and fix it until the `"verdict"` it prints is not `"MALFORMED"` (exit 1 alone does not tell NOT GOOD from MALFORMED).
 ```
 
 ## implementer (`gemini-4-hydrogen-high`, `-xhigh` after its first NOT GOOD)
