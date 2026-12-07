@@ -243,3 +243,47 @@ def test_rewriting_an_assertion_is_allowed(tmp_path):
 
 def test_diff_guard_missing_file_is_usage_error(tmp_path):
     assert run("diff-guard", "--diff-file", tmp_path / "nope.diff")[0] == 2
+
+
+def test_second_unknown_verdict_header_is_malformed():
+    text = "@coordinator [done] VERDICT: GOOD\nEvidence: `pytest -q` -> 3 passed\nVERDICT: UNKNOWN\n"
+    rc, out = run("verdict", "--file", "-", stdin=text)
+    assert rc == 1 and out["verdict"] == "MALFORMED"
+
+
+def test_verdict_line_with_trailing_text_is_malformed():
+    text = "@coordinator [done] VERDICT: GOOD enough\nEvidence: `pytest -q` -> 3 passed\n"
+    rc, out = run("verdict", "--file", "-", stdin=text)
+    assert rc == 1 and out["verdict"] == "MALFORMED"
+
+
+@pytest.mark.parametrize("diff,kind", [
+    # diff.noprefix=true: headers carry no a/ and b/.
+    ("diff --git tests/test_a.py tests/test_a.py\n--- tests/test_a.py\n+++ tests/test_a.py\n"
+     "@@ -1,2 +1,1 @@\n-    assert x == 1\n     pass\n", "assertions_removed"),
+    # Git-quoted (non-ASCII) path.
+    ('diff --git "a/tests/t\\303\\251st_a.py" "b/tests/t\\303\\251st_a.py"\n'
+     '--- "a/tests/t\\303\\251st_a.py"\n+++ "b/tests/t\\303\\251st_a.py"\n'
+     "@@ -1 +1 @@\n-    assert a\n+    pass\n", "assertions_removed"),
+    # Conventional unified patch with no `diff --git` line.
+    ("--- tests/test_parser.py\t2026-01-01\n+++ tests/test_parser.py\t2026-01-02\n"
+     "@@ -1 +1,2 @@\n+@pytest.mark.skip(reason='x')\n def test_a():\n", "added_skip"),
+    # Rename out of tests/ while dropping an assertion.
+    ("diff --git a/tests/test_x.py b/src/x.py\nsimilarity index 90%\nrename from tests/test_x.py\n"
+     "rename to src/x.py\n--- a/tests/test_x.py\n+++ b/src/x.py\n@@ -1,3 +1,2 @@\n def f():\n"
+     "-    assert f() == 1\n     return 1\n", "assertions_removed"),
+])
+def test_unusual_diff_headers_are_still_scanned(tmp_path, diff, kind):
+    rc, out = guard(tmp_path, diff)
+    assert rc == 1
+    assert kind in {v["kind"] for v in out["violations"]}
+
+
+def test_unrecognised_diff_headers_are_rejected_not_clean(tmp_path):
+    assert guard(tmp_path, "@@ -1 +1 @@\n-    assert x\n")[0] == 2
+
+
+def test_empty_and_binary_diffs_are_clean(tmp_path):
+    assert guard(tmp_path, "")[0] == 0
+    binary = "diff --git a/img.png b/img.png\nindex 1..2\nBinary files a/img.png and b/img.png differ\n"
+    assert guard(tmp_path, binary)[0] == 0

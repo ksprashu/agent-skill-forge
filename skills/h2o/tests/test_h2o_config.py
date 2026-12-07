@@ -154,3 +154,43 @@ def test_skill_declares_its_own_model_ruleset():
         "references/models.md": len(re.findall(r"\*\*H2O has its own model ruleset", models_ref)),
     }
     assert counts == {"SKILL.md": 1, "references/models.md": 1}
+
+
+def _documented_escalation(row):
+    """Escalation target a doc row names, e.g. "`gemini-4-hydrogen-high` -> `-xhigh`".
+
+    The target is written as a suffix span (`-xhigh`) that replaces the base
+    model's last segment, or as a full model id.
+    """
+    cells = (row or "").split("|")[2:]  # skip the role-name cell
+    spans = re.findall(r"`([^`]+)`", "|".join(cells))
+    if len(spans) < 2:
+        return None
+    base, target = spans[0], spans[1]
+    if target.startswith("-"):
+        return base.rsplit("-", 1)[0] + target
+    return target
+
+
+def _escalating_roles():
+    return {name: role["escalate_to"] for name, role in CONFIG["roles"].items() if "escalate_to" in role}
+
+
+def test_documented_escalation_targets_match_config():
+    docs = {
+        "SKILL.md": SKILL,
+        "README.md": (SKILL_DIR / "README.md").read_text(),
+        "references/models.md": (SKILL_DIR / "references" / "models.md").read_text(),
+    }
+    assert _escalating_roles(), "config should declare at least one escalation"
+    for doc, text in docs.items():
+        for name, target in _escalating_roles().items():
+            row = next((l for l in text.splitlines() if l.startswith(f"| `{name}` |")), None)
+            assert row is not None, (doc, name)
+            assert _documented_escalation(row) == target, (doc, name)
+
+
+def test_escalation_parity_catches_a_mismatched_target():
+    row = "| `implementer` | `gemini-4-hydrogen-high` -> `-high` | Gemini 4 Hydrogen |"
+    assert _documented_escalation(row) == "gemini-4-hydrogen-high"
+    assert _documented_escalation(row) != CONFIG["roles"]["implementer"]["escalate_to"]

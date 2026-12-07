@@ -82,6 +82,11 @@ the matching template. Every brief tells the worker to ground itself in
 
 ### 0. Start
 1. `swarm{action:"title", title:"h2o: <task>"}`.
+   New task: if `.agents/h2o/state.json` exists from an earlier task, move
+   `.agents/h2o/` aside (e.g. to `.agents/h2o-archive/<timestamp>/`) before
+   grilling, so the new task starts with no frozen files or counters. Keep it
+   only when resuming the same task. Do not rely on `freeze --force`: it
+   would also wipe this task's intent-review counts.
 2. Add `monitor` (`gemini-4-hydrogen-medium`) with the monitor brief. Add
    `narrator` too if `swarm_narrator` is in your skill list.
 3. Add each other worker when its stage starts, not all up front.
@@ -144,7 +149,9 @@ python3 <skill-dir>/scripts/h2o_gate.py record --state-dir .agents/h2o \
 - `record` exits **3** when a gate reaches 3 NOT GOOD verdicts (a `DESIGN`
   verdict counts against the plan gate). Stop and ask the user with
   `ask_question`: **stop** (summarise the best attempt and open findings) or
-  **continue** (`h2o_gate.py grant --gate <gate>` adds 3 attempts).
+  **continue** (`h2o_gate.py grant --state-dir .agents/h2o --gate <charged_gate>`
+  adds 3 attempts; use the `charged_gate` that `record` printed, which for a
+  `DESIGN` verdict is `plan_review`, not the reviewing gate).
 
 ### 7. Summary and output
 `summarizer` writes the report from the board and `h2o_gate.py status`:

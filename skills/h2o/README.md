@@ -107,7 +107,9 @@ Nothing is pushed to a remote unless you ask.
 ## Changing it
 
 - **Models or limits:** edit `swarm.config.json`, then update the tables in
-  `SKILL.md` and this file. `tests/test_h2o_config.py` fails if they drift.
+  `SKILL.md`, this file and `references/models.md` (base models and the
+  implementer's escalation target). `tests/test_h2o_config.py` fails if they
+  drift.
 - **Topology:** read [DESIGN.md](DESIGN.md) first; each rule there defends
   against a named failure mode.
 - **Tests:** `python3 -m pytest -q skills/h2o/tests`.

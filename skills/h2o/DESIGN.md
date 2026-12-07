@@ -14,7 +14,7 @@ rule exists to block one of them.
 | F1 | Building the wrong thing | Confident, tested code that answers a question nobody asked | Coordinator grills into `REQUIREMENTS.md`; `intent-reviewer` gates >= 90% clarity; user approves the done criteria before any plan exists |
 | F2 | Moving goalposts | Each loop iteration quietly redefines "done" until the current attempt passes | Criteria and acceptance tests are frozen by SHA-256 (`h2o_gate.py freeze` / `check-frozen`) |
 | F3 | Self-grading | The reviewer shares the author's blind spots and prefers its own family's output | Authors are Gemini 4 Hydrogen, every reviewer is Claude Opus 5.5 |
-| F4 | Passing by weakening the tests | Deleted tests, new skips, suppressions, loosened assertions | `h2o_gate.py diff-guard` fails the change; the code reviewer must run it |
+| F4 | Passing by weakening the tests | Deleted tests, new skips, suppressions, loosened assertions | `h2o_gate.py diff-guard` fails deleted test files, new skips and suppressions, and a net drop in assertion count per test file; the code reviewer must run it. Limit: it counts assertions, so an equal-count weakening (`assert total == 100` to `assert total >= 0`) passes the script and is left to the code reviewer |
 | F5 | Opinion as evidence | "Looks good to me" with nothing run | `h2o_gate.py verdict` rejects a verdict with no command output or `file:line` |
 | F6 | The loop that never ends | An unsolvable task burns quota indefinitely | 3 NOT GOOD verdicts per gate, then the user decides (`h2o_gate.py record` exits 3) |
 | F7 | Rework on a broken plan | The implementer retries forever because the design is wrong | Reviewers can return `NOT GOOD (DESIGN)`, which routes to the planner |

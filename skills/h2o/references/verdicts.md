@@ -54,10 +54,14 @@ python3 <skill-dir>/scripts/h2o_gate.py record --state-dir .agents/h2o \
 | 3 | Cap reached | Ask the user: stop, or continue |
 | 2 | Invocation error | Unknown gate, or DESIGN on a gate with no DESIGN route (`intent_review`, `plan_review`) |
 
-If the user says continue:
+If the user says continue, grant the gate that `record` charged, not
+necessarily the gate that reviewed. Use the `charged_gate` value that
+`record` printed: a `DESIGN` verdict from `security_review` charges
+`plan_review`, so granting `security_review` would leave the exhausted plan
+cap in place. For an ordinary NOT GOOD, `charged_gate` is the reviewing gate.
 
 ```bash
-python3 <skill-dir>/scripts/h2o_gate.py grant --state-dir .agents/h2o --gate <gate>
+python3 <skill-dir>/scripts/h2o_gate.py grant --state-dir .agents/h2o --gate <charged_gate>
 ```
 
 ## Other commands

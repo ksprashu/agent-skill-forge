@@ -40,6 +40,13 @@ DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "swarm.config.json"
 STATE_FILE = "state.json"
 
 VERDICT_RE = re.compile(r"VERDICT:\s*(GOOD|NOT GOOD \(DESIGN\)|NOT GOOD)(?!\w)")
+# Any line that carries a verdict header, valid or not, so a second
+# `VERDICT: UNKNOWN` cannot hide behind one valid header.
+VERDICT_HEADER_RE = re.compile(r"^.*\bVERDICT:.*$", re.MULTILINE)
+# A complete verdict line: an optional `@coordinator [done]` prefix, then the
+# verdict, then nothing else on the line.
+VERDICT_LINE_RE = re.compile(
+    r"^\s*(?:@coordinator\s+\[done\]\s*)?VERDICT:\s*(GOOD|NOT GOOD \(DESIGN\)|NOT GOOD)\s*$")
 EVIDENCE_TOKEN_RE = re.compile(r"`[^`]+`|^\s*\$ \S|\S+\.\w+:\d+", re.MULTILINE)
 PLACEHOLDERS = {"", "none", "n/a", "na", "-", "tbd", "todo", "see above"}
 NUMBERED_RE = re.compile(r"^\s*\d+[.)]\s+\S", re.MULTILINE)
@@ -121,12 +128,16 @@ def section(text: str, name: str) -> str:
 
 def check_verdict(text: str) -> dict:
     reasons = []
-    found = VERDICT_RE.findall(text)
-    if len(found) != 1:
-        reasons.append(f"expected exactly one VERDICT line, found {len(found)}")
+    headers = VERDICT_HEADER_RE.findall(text)
+    if len(headers) != 1:
+        reasons.append(f"expected exactly one VERDICT line, found {len(headers)}")
+        return {"verdict": "MALFORMED", "evidence": False, "findings": 0, "reasons": reasons}
+    line_match = VERDICT_LINE_RE.match(headers[0])
+    if not line_match:
+        reasons.append(f"unrecognised VERDICT line: {headers[0].strip()!r}")
         return {"verdict": "MALFORMED", "evidence": False, "findings": 0, "reasons": reasons}
 
-    raw = found[0]
+    raw = line_match.group(1)
     verdict = {"GOOD": "GOOD", "NOT GOOD": "NOT_GOOD", "NOT GOOD (DESIGN)": "DESIGN"}[raw]
     evidence = section(text, "Evidence")
     findings = section(text, "Findings")
@@ -282,34 +293,130 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- diff guard
 
-def scan_diff(diff: str) -> list:
-    violations = []
-    current, deleted = None, False
-    removed_asserts, added_asserts = {}, {}
+class DiffFormatError(ValueError):
+    """A diff whose file headers the scanner cannot attribute to a path."""
 
-    for line in diff.splitlines():
+
+def _unquote_git_path(raw: str) -> str:
+    """Decode a path as git prints it: optionally C-quoted, maybe with a timestamp."""
+    raw = raw.rstrip("\n")
+    if raw.startswith('"'):
+        end = raw.rfind('"')
+        if end <= 0:
+            raise DiffFormatError(f"unterminated quoted path: {raw!r}")
+        body = raw[1:end]
+        return body.encode("latin-1", "backslashreplace").decode("unicode_escape") \
+                   .encode("latin-1").decode("utf-8", "replace")
+    return raw.split("\t", 1)[0]
+
+
+def _strip_prefix(path: str) -> str | None:
+    """`a/x` / `b/x` -> `x`; `/dev/null` -> None; a no-prefix path is kept."""
+    if path == "/dev/null":
+        return None
+    if path.startswith(("a/", "b/")):
+        return path[2:]
+    return path
+
+
+def scan_diff(diff: str) -> list:
+    """Find test-weakening changes in a git or conventional unified diff.
+
+    Each file block tracks its original and new path, so a renamed test is
+    still judged as a test. A hunk whose file cannot be identified raises
+    DiffFormatError instead of being silently treated as clean.
+    """
+    violations = []
+    lines = diff.splitlines()
+    old = new = None
+    in_header = deleted = False
+    git_header_seen = False
+    git_line_paths = None
+    removed_asserts, added_asserts = {}, {}
+    i = 0
+
+    def finish_header(hunk_follows):
+        nonlocal in_header, old, new
+        in_header = False
+        if old is None and new is None and git_line_paths:
+            # No ---/+++ lines (binary or mode-only change): fall back to the
+            # `diff --git a/X b/Y` line when it splits unambiguously.
+            old, new = git_line_paths
+        if old is None and new is None:
+            if hunk_follows:
+                raise DiffFormatError("cannot tell which file a hunk belongs to")
+            return
+        if old and TEST_PATH_RE.search(old):
+            if deleted:
+                violations.append({"file": old, "kind": "deleted_test_file", "line": ""})
+            elif new and not TEST_PATH_RE.search(new):
+                violations.append({"file": old, "kind": "test_file_moved_out", "line": f"-> {new}"})
+
+    while i < len(lines):
+        line = lines[i]
         if line.startswith("diff --git "):
-            parts = line.split(" b/", 1)
-            current, deleted = (parts[1] if len(parts) == 2 else None), False
+            if in_header:
+                finish_header(False)
+            git_header_seen = True
+            in_header, deleted = True, False
+            old = new = None
+            rest = line[len("diff --git "):]
+            parts = rest.split(" b/")
+            git_line_paths = ((parts[0][2:], parts[1]) if len(parts) == 2 and parts[0].startswith("a/")
+                              else None)
+            i += 1
             continue
-        if line.startswith("deleted file mode"):
-            deleted = True
-            if current and TEST_PATH_RE.search(current):
-                violations.append({"file": current, "kind": "deleted_test_file", "line": ""})
+        if in_header:
+            if line.startswith("deleted file mode"):
+                deleted = True
+            elif line.startswith("rename from "):
+                old = _unquote_git_path(line[len("rename from "):])
+            elif line.startswith("rename to "):
+                new = _unquote_git_path(line[len("rename to "):])
+            elif line.startswith("--- "):
+                path = _strip_prefix(_unquote_git_path(line[4:]))
+                old = path if path is not None else old
+            elif line.startswith("+++ "):
+                path = _strip_prefix(_unquote_git_path(line[4:]))
+                if path is None:
+                    deleted = True
+                else:
+                    new = path
+            elif line.startswith("@@"):
+                finish_header(True)
+                continue
+            i += 1
             continue
-        if current is None or line.startswith(("+++", "---")):
+        # A conventional unified diff: `--- x` immediately followed by `+++ y`.
+        if (not git_header_seen and line.startswith("--- ")
+                and i + 1 < len(lines) and lines[i + 1].startswith("+++ ")):
+            old = _strip_prefix(_unquote_git_path(line[4:]))
+            new = _strip_prefix(_unquote_git_path(lines[i + 1][4:]))
+            deleted = new is None
+            in_header = True
+            i += 2
             continue
-        is_test = bool(TEST_PATH_RE.search(current))
-        if line.startswith("+"):
-            body = line[1:]
-            if SKIP_RE.search(body):
-                violations.append({"file": current, "kind": "added_skip", "line": body.strip()})
-            if SUPPRESS_RE.search(body):
-                violations.append({"file": current, "kind": "added_suppression", "line": body.strip()})
-            if is_test and ASSERT_RE.search(body):
-                added_asserts[current] = added_asserts.get(current, 0) + 1
-        elif line.startswith("-") and is_test and not deleted and ASSERT_RE.search(line[1:]):
-            removed_asserts[current] = removed_asserts.get(current, 0) + 1
+        if line.startswith("@@") or line.startswith(("+", "-")):
+            if old is None and new is None:
+                raise DiffFormatError(
+                    "change outside any recognised file header"
+                    + ("" if git_header_seen else " (expected `diff --git` or `---`/`+++` headers)"))
+            key = old or new
+            if line.startswith("+") and not deleted:
+                body = line[1:]
+                where = new or key
+                if SKIP_RE.search(body):
+                    violations.append({"file": where, "kind": "added_skip", "line": body.strip()})
+                if SUPPRESS_RE.search(body):
+                    violations.append({"file": where, "kind": "added_suppression", "line": body.strip()})
+                if new and TEST_PATH_RE.search(new) and ASSERT_RE.search(body):
+                    added_asserts[key] = added_asserts.get(key, 0) + 1
+            elif line.startswith("-") and not deleted and old and TEST_PATH_RE.search(old) \
+                    and ASSERT_RE.search(line[1:]):
+                removed_asserts[key] = removed_asserts.get(key, 0) + 1
+        i += 1
+    if in_header:
+        finish_header(False)
 
     for path, removed in sorted(removed_asserts.items()):
         net = removed - added_asserts.get(path, 0)
@@ -326,13 +433,17 @@ def cmd_diff_guard(args: argparse.Namespace) -> int:
         diff = path.read_text(encoding="utf-8")
     else:
         proc = subprocess.run(
-            ["git", "-C", args.repo, "diff", "--no-color", "-M", args.base],
+            ["git", "-C", args.repo, "diff", "--no-color", "--no-ext-diff", "-M",
+             "--src-prefix=a/", "--dst-prefix=b/", args.base],
             capture_output=True, text=True, check=False,
         )
         if proc.returncode != 0:
             return fail_usage(f"git diff failed: {proc.stderr.strip()}")
         diff = proc.stdout
-    violations = scan_diff(diff)
+    try:
+        violations = scan_diff(diff)
+    except DiffFormatError as exc:
+        return fail_usage(f"unsupported diff: {exc}")
     emit({"ok": not violations, "violations": violations})
     return EXIT_FAIL if violations else EXIT_PASS
 
