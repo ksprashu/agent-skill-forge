@@ -161,13 +161,26 @@ def ensure_secure_dir(path: Path) -> Path:
     """Create directory if missing and enforce ``0o700`` permissions on POSIX."""
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name == "posix":
-        os.chmod(path, 0o700)
+        current_mode = stat.S_IMODE(path.lstat().st_mode)
+        if current_mode != 0o700:
+            os.chmod(path, 0o700)
     return path
 
 
-def atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
-    """Atomically write ``data`` to ``path`` via sibling temp file and ``os.replace``."""
-    ensure_secure_dir(path.parent)
+def atomic_write_bytes(
+    path: Path, data: bytes, *, mode: int = 0o600, secure_parent: bool = True
+) -> None:
+    """Atomically write ``data`` to ``path`` via sibling temp file and ``os.replace``.
+
+    ``secure_parent`` forces ``0o700`` on the parent directory, which is right for
+    ledger state. Scratch exports (``--out``, ``save_out``) pass ``False`` so a
+    shared directory such as ``/tmp`` or the caller's cwd keeps its own mode; the
+    file itself still lands with ``mode``.
+    """
+    if secure_parent:
+        ensure_secure_dir(path.parent)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     tmp_path = Path(tmp_name)
     try:
@@ -175,10 +188,10 @@ def atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        if os.name == "posix":
+        if os.name == "posix" and stat.S_IMODE(tmp_path.lstat().st_mode) != mode:
             os.chmod(tmp_path, mode)
         os.replace(tmp_path, path)
-        if os.name == "posix":
+        if os.name == "posix" and stat.S_IMODE(path.lstat().st_mode) != mode:
             os.chmod(path, mode)
     except Exception:
         if tmp_path.exists():
@@ -186,9 +199,11 @@ def atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
         raise
 
 
-def atomic_write_text(path: Path, text: str, *, mode: int = 0o600) -> None:
+def atomic_write_text(
+    path: Path, text: str, *, mode: int = 0o600, secure_parent: bool = True
+) -> None:
     """Atomically write UTF-8 text to ``path`` with ``0o600`` permissions."""
-    atomic_write_bytes(path, text.encode("utf-8"), mode=mode)
+    atomic_write_bytes(path, text.encode("utf-8"), mode=mode, secure_parent=secure_parent)
 
 
 @contextlib.contextmanager
@@ -198,8 +213,11 @@ def ledger_lock(ledger_dir: Path) -> Iterator[None]:
     lock_path = ledger_dir / ".ledger.lock"
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(lock_path, flags, 0o600)
-    if os.name == "posix":
-        os.chmod(lock_path, 0o600)
+    if os.name == "posix" and stat.S_IMODE(os.fstat(fd).st_mode) != 0o600:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        else:
+            os.chmod(lock_path, 0o600)
     try:
         if fcntl is not None:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -628,6 +646,7 @@ def cmd_collect_evidence(
     out_path: Path | None = None,
     repo_root: Path | None = None,
     allow_roots: Sequence[str] = (),
+    include_default_root: bool = True,
     item_id_filter: str | None = None,
     reconcile_prs: bool = False,
     timeout: int = horizon_probes.DEFAULT_TIMEOUT_S,
@@ -647,7 +666,7 @@ def cmd_collect_evidence(
 
     resolved_repo_root = (repo_root or Path.cwd()).resolve()
     resolved_allow_roots = [
-        (Path.home() / ".gemini").resolve(),
+        *([(Path.home() / ".gemini").resolve()] if include_default_root else []),
         *(Path(os.path.expanduser(r)).resolve() for r in allow_roots),
     ]
 
@@ -805,7 +824,7 @@ def cmd_collect_evidence(
     serialized = json.dumps(evidence, indent=2) + "\n"
     atomic_write_text(run_file, serialized, mode=0o600)
     if out_path is not None:
-        atomic_write_text(out_path, serialized, mode=0o600)
+        atomic_write_text(out_path, serialized, mode=0o600, secure_parent=False)
     evidence["run_file"] = str(run_file)
     return evidence
 
@@ -945,10 +964,16 @@ def cmd_backup_target(
     ledger_dir: Path,
     target_arg: str,
     allow_roots: Sequence[str] = (),
+    *,
+    include_default_root: bool = True,
 ) -> dict[str, Any]:
-    """Snapshot a confined global config target with SHA-256 verification and ``0o600`` mode."""
+    """Snapshot a confined global config target with SHA-256 verification and ``0o600`` mode.
+
+    ``~/.gemini`` is always allowed unless ``include_default_root`` is ``False``,
+    which the MCP server uses so a caller's narrower ``allow_roots`` really narrow.
+    """
     allowed_roots = [
-        (Path.home() / ".gemini").resolve(),
+        *([(Path.home() / ".gemini").resolve()] if include_default_root else []),
         *(Path(os.path.expanduser(r)).resolve() for r in allow_roots),
     ]
     try:
@@ -1384,6 +1409,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit 1 if INDEX.md is missing or out of date vs ledger.jsonl.",
     )
+
+    subparsers.add_parser(
+        "mcp",
+        parents=[shared_ledger],
+        help="Run stdio Model Context Protocol (MCP) server for cross-conversation ledger access.",
+    )
     return parser
 
 
@@ -1549,6 +1580,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             rc, info = cmd_render_index(ledger_dir, check=args.check)
             print(json.dumps(info, indent=2))
             return rc
+
+        if args.subcommand == "mcp":
+            import horizon_mcp  # noqa: PLC0415
+
+            return horizon_mcp.serve_stdio(ledger_dir)
 
         raise CliUsageError(f"Unknown subcommand: {args.subcommand}")
     except CliUsageError as exc:
