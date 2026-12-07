@@ -14,7 +14,7 @@ Remove AI tells, promotional padding, and clutter so the writing is clear, concr
 ## Core Workflow
 
 1. **Check for an Active Voice Profile (`voice-register` Integration)**:
-   - If [`voice-register`](../voice-register) is installed alongside `unslop`, run `python3 <skill-dir>/../voice-register/scripts/persona.py status` once per session to check whether a personal voice profile resolves.
+   - If [`voice-register`](../voice-register) is installed alongside `unslop`, run `python3 <skill-dir>/../voice-register/scripts/persona.py pull` once per session first. `pull` clones the persona repository named by `AGENT_PERSONA_REPO` on a fresh machine and refreshes an existing clone (at most once a day); `status` reads only what is already on disk, so running it alone can miss a configured profile and fall back to tier 3. Then run `python3 <skill-dir>/../voice-register/scripts/persona.py status` to check whether a personal voice profile resolves. If `pull` fails (offline, no repo configured), carry on with `status`.
    - **When `tier 1` (local override) or `tier 2` (persona directory) resolves**: Load the resolved `voice_and_tone.md` (and `voice-samples.md` if present) and select the matching channel register (`R1`-`R5` for outward emails, blogs, PRDs, and notes sent under the user's name; `R6` for technical dossiers, post-planning readouts, code reviews, and analytical reports written for the user).
    - **When `tier 3` (neutral template) resolves or `voice-register` is not installed**: Stay persona-neutral, applying the connected cause-and-effect clarity rules in `references/writing-principles.md` while preserving the author's existing spelling and punctuation conventions.
 2. **Detect & Subtract AI Smells**:

@@ -309,7 +309,10 @@ class ResolveTest(unittest.TestCase):
         def no_symlink(*_args, **_kwargs):
             raise OSError("symlinks disabled")
 
-        with mock.patch.object(P.os, "symlink", no_symlink):
+        # Disable the Windows junction branch too, so this test always
+        # exercises the copy path it names; junctions have their own test.
+        with mock.patch.object(P.os, "symlink", no_symlink), \
+                mock.patch.object(P, "_symlink_or_junction", lambda *_a: False):
             first = P.activate_overlays(pdir, home=home)
             self.assertTrue(first)
             copied = home / ".claude" / "skills" / "custom-helper" / "SKILL.md"
@@ -328,6 +331,51 @@ class ResolveTest(unittest.TestCase):
             self.assertEqual((foreign_skill / "SKILL.md").read_text(encoding="utf-8"), "mine\n")
             self.assertFalse((home / ".codex").exists())
             self.assertFalse((home / ".agents").exists())
+
+    def test_junction_branch_links_without_copying(self):
+        home = self.tmp / "home"
+        pdir = self.tmp / "persona"
+        skill = pdir / "skills" / "custom-helper"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("v1\n", encoding="utf-8")
+        (home / ".claude").mkdir(parents=True)
+        made = []
+
+        def fake_junction(src_resolved, dst):
+            made.append((src_resolved, dst))
+            dst.mkdir()
+            return True
+
+        with mock.patch.object(P, "_symlink_or_junction", fake_junction):
+            P.activate_overlays(pdir, home=home)
+        dst = home / ".claude" / "skills" / "custom-helper"
+        self.assertEqual(made, [(skill.resolve(), dst)])
+        self.assertFalse((dst / P.OWNED_DIR_MARKER).exists())
+
+    def test_failed_copytree_leaves_no_partial_destination(self):
+        src = self.tmp / "src"
+        src.mkdir()
+        (src / "a.md").write_text("a\n", encoding="utf-8")
+        dst = self.tmp / "out" / "skill"
+        dst.parent.mkdir()
+
+        def broken_copytree(s, d, *a, **k):
+            Path(d).mkdir()
+            (Path(d) / "partial").write_text("x", encoding="utf-8")
+            raise OSError("disk full")
+
+        with mock.patch.object(P.shutil, "copytree", broken_copytree):
+            with self.assertRaises(OSError):
+                P._copy_dir_atomically(src.resolve(), dst)
+        self.assertFalse(dst.exists())
+        self.assertEqual(list(dst.parent.iterdir()), [])
+
+    def test_windows_dir_link_removed_with_rmdir(self):
+        calls = []
+        with mock.patch.object(P.os, "name", "nt"), \
+                mock.patch.object(P.os, "rmdir", lambda p: calls.append(p)):
+            P._unlink_dir_link(self.tmp / "link")
+        self.assertEqual(calls, [str(self.tmp / "link")])
 
     def test_rules_are_not_written_into_a_harness_that_is_not_installed(self):
         home = self.tmp / "home"

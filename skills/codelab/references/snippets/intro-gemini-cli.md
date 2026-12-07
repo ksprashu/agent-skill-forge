@@ -20,11 +20,17 @@ Download the IDE or CLI from **[antigravity.google](https://antigravity.google)*
 agy --version
 ```
 
+Then start an interactive session. The next step signs you in from inside it:
+
+```bash
+agy
+```
+
 ### **2. Authenticate Your Session**
 
 Choose the sign-in method that matches your account:
 - **Option A (Personal Gmail):** Sign in interactively with your `@gmail.com` account.
-- **Option B (Google Workspace + Cloud Project):** Sign in with your Workspace identity and link your active Google Cloud project (`gcloud config set project <YOUR-PROJECT-ID>`).
+- **Option B (Google Workspace + Cloud Project):** Sign in with your Workspace (business) account, then pick your Google Cloud project when Antigravity asks for one during sign-in. That choice is what links Antigravity's usage and billing to the project. `gcloud config set project <YOUR-PROJECT-ID>` only sets the default for later `gcloud` commands; it does not link the project to Antigravity.
 - **Option C (Enterprise SSO / ADC):** Authenticate via `gcloud auth application-default login` when using federated enterprise credentials.
 
 > aside positive

@@ -226,6 +226,68 @@ def _symlink_or_junction(src_resolved, dst):
             return False
 
 
+def _unlink_dir_link(path):
+    """Remove a directory symlink or junction without touching its target.
+
+    On Windows a junction (and a directory symlink) is a directory, so
+    ``unlink()`` raises; ``rmdir()`` removes the link itself. On POSIX a
+    directory symlink is a file-like entry, so ``unlink()`` is right.
+    """
+    if os.name == "nt":
+        os.rmdir(str(path))
+    else:
+        path.unlink()
+
+
+def _temp_sibling(dst):
+    return dst.with_name(".%s.persona-tmp-%d" % (dst.name, os.getpid()))
+
+
+def _discard(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    elif path.exists() or path.is_symlink():
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def _copy_file_atomically(src_resolved, dst):
+    """Copy into a temp sibling, then move it into place.
+
+    A failed ``copy2`` leaves only the temp file, which is removed, so a
+    partial copy never sits at ``dst`` without its ownership stamp.
+    """
+    tmp = _temp_sibling(dst)
+    _discard(tmp)
+    try:
+        shutil.copy2(src_resolved, tmp)
+        os.replace(str(tmp), str(dst))
+    except BaseException:
+        _discard(tmp)
+        raise
+    _write_file_stamp(dst, src_resolved)
+
+
+def _copy_dir_atomically(src_resolved, dst):
+    """Copy into a temp sibling, mark it owned, then move it into place.
+
+    ``copytree`` does not roll back a partial destination, so copying
+    straight to ``dst`` could leave an unmarked partial tree that later
+    runs would treat as the user's and skip.
+    """
+    tmp = _temp_sibling(dst)
+    _discard(tmp)
+    try:
+        shutil.copytree(src_resolved, tmp)
+        _mark_owned_dir(tmp, src_resolved)
+        os.replace(str(tmp), str(dst))
+    except BaseException:
+        _discard(tmp)
+        raise
+
+
 def _link_or_copy_file(src, dst, owner_root):
     src_resolved = src.resolve()
     if dst.is_symlink():
@@ -247,14 +309,13 @@ def _link_or_copy_file(src, dst, owner_root):
         dst.symlink_to(src_resolved)
         _clear_file_stamp(dst)
     except OSError:
-        shutil.copy2(src_resolved, dst)
-        _write_file_stamp(dst, src_resolved)
+        _copy_file_atomically(src_resolved, dst)
     return dst
 
 
 def _remove_owned_dir(dst):
     if _is_dir_link(dst):
-        dst.unlink()
+        _unlink_dir_link(dst)
     else:
         shutil.rmtree(dst)
 
@@ -265,7 +326,7 @@ def _link_or_junction_dir(src, dst, owner_root):
         if _same_link_target(dst, src_resolved):
             return dst
         if _points_within(dst, owner_root):
-            dst.unlink()
+            _unlink_dir_link(dst)
         else:
             return None
     elif dst.exists():
@@ -275,8 +336,7 @@ def _link_or_junction_dir(src, dst, owner_root):
             return None
     if _symlink_or_junction(src_resolved, dst):
         return dst
-    shutil.copytree(src_resolved, dst)
-    _mark_owned_dir(dst, src_resolved)
+    _copy_dir_atomically(src_resolved, dst)
     return dst
 
 
