@@ -623,7 +623,7 @@ class TestHorizonMcpAndPermissions(unittest.TestCase):
             extra.write_text("EXTRA\n", encoding="utf-8")
             ledger_dir = root / "horizons"
 
-            with _env(HOME=str(home), FORGE_HORIZONS_ALLOW_ROOTS=str(extra.parent)):
+            with _env(HOME=str(home), USERPROFILE=str(home), FORGE_HORIZONS_ALLOW_ROOTS=str(extra.parent)):
                 # No allow_roots: the operator's extra root applies without the caller repeating it.
                 ok_err, ok_payload = horizon_mcp.dispatch_tool(
                     ledger_dir, "horizon_backup_target", {"target": str(extra)}
