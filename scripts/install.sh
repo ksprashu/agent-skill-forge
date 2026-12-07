@@ -142,6 +142,23 @@ while [ "$i" -lt "${#ARGS[@]}" ]; do
             _check_skills_for_media "${arg#--skills=}"
             PASS_ARGS+=("$arg")
             ;;
+        --persona=*)
+            AGENT_PERSONA_REPO="${arg#--persona=}"
+            if [ -z "$AGENT_PERSONA_REPO" ]; then
+                echo "❌ Error: --persona requires a non-empty <owner/repo>, URL, or path." >&2
+                exit 2
+            fi
+            export AGENT_PERSONA_REPO
+            ;;
+        --persona)
+            if [ $((i + 1)) -ge "${#ARGS[@]}" ] || [ -z "${ARGS[$((i + 1))]:-}" ]; then
+                echo "❌ Error: --persona requires a <owner/repo>, URL, or path argument." >&2
+                exit 2
+            fi
+            i=$((i + 1))
+            AGENT_PERSONA_REPO="${ARGS[$i]}"
+            export AGENT_PERSONA_REPO
+            ;;
         *)
             PASS_ARGS+=("$arg")
             ;;

@@ -86,6 +86,15 @@ if ($ForwardArgs) {
     for ($idx = 0; $idx -lt $ForwardArgs.Count; $idx++) {
         $arg = $ForwardArgs[$idx]
         if ([string]::IsNullOrWhiteSpace($arg)) { continue }
+        if ($arg.StartsWith('--persona=')) {
+            $val = $arg.Substring('--persona='.Length)
+            if ([string]::IsNullOrWhiteSpace($val)) {
+                Write-Error "❌ Error: --persona requires a non-empty <owner/repo>, URL, or path."
+                exit 2
+            }
+            $env:AGENT_PERSONA_REPO = $val
+            continue
+        }
         switch -Wildcard ($arg) {
             '--hard-gate'        { $HardGate = $true }
             '--no-hard-gate'     { $HardGate = $false }
@@ -93,6 +102,14 @@ if ($ForwardArgs) {
             '--offline'          { $Offline = $true }
             '--with-media-tools' { $WithMediaToolsFlag = $true }
             '--uninstall'        { $Uninstall = $true }
+            '--persona' {
+                if (($idx + 1) -ge $ForwardArgs.Count -or [string]::IsNullOrWhiteSpace($ForwardArgs[$idx + 1])) {
+                    Write-Error "❌ Error: --persona requires a <owner/repo>, URL, or path argument."
+                    exit 2
+                }
+                $idx++
+                $env:AGENT_PERSONA_REPO = $ForwardArgs[$idx]
+            }
             '--all'              { $HasSelectionFlag = $true; $HasMediaSelection = $true; $PassArgs += $arg }
             '--core'             { $HasSelectionFlag = $true; $HasMediaSelection = $true; $PassArgs += $arg }
             '--content'          { $HasSelectionFlag = $true; $HasMediaSelection = $true; $PassArgs += $arg }
