@@ -120,6 +120,7 @@ bash scripts/install.sh --all
 *   **`/human-voice`** (`skills/human-voice`): Scans developer tool logs, scrubs PII, and extracts authentic human writing style markers and typing cadence for personalization.
 *   **`voice-register`** (`skills/voice-register`): Applies your voice profile in the right channel register (email, blog, strategy doc, notes) on top of `unslop`. Profile tiers: `.local.md` > `~/.gemini/personas/default/` > `.template.md`.
 *   **`/image-gen`** (`skills/image-gen`): Generates high-fidelity technical architecture diagrams, infographics, and UI graphics using Gemini Flash Image.
+*   **`atelier`** (`skills/atelier`): Writes reports, briefs, and digests as one self-contained HTML file, with subject-grounded design and inline SVG. Long reads add a story headline, a 3-bullet verdict, and a visual about every screen.
 *   **`/chronicle`** (`skills/chronicle`): Turns a technical report, dossier, or architecture brief into a Gladwell/Grant nonfiction chapter or field book, with evidence badges and a Field Notebook checklist.
 
 ### 📚 Cluster C4: Knowledge & Governance (`docs-governance`)

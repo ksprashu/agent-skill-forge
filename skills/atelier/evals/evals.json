@@ -18,7 +18,7 @@
         "Activates atelier",
         "Uses clear hierarchy and tables or bullets",
         "Invents a subject-specific design direction",
-        "Prefers professional format or rich structured markdown"
+        "Writes one self-contained HTML file"
       ]
     },
     {
@@ -27,8 +27,23 @@
       "assertions": [
         "Activates atelier",
         "Structures with recommendation, options table, and clear sections",
-        "Applies restraint and one memorable element",
-        "Does not use fixed theme presets"
+        "Applies restraint in palette and type",
+        "Does not use fixed theme presets",
+        "Does not produce a docx or Google Doc"
+      ]
+    },
+    {
+      "name": "illustrated_longform",
+      "input": "Write a long HTML review of last quarter's product launch. It should read like an illustrated feature, with graphics that break up the text.",
+      "assertions": [
+        "Activates atelier",
+        "Uses a cover headline that states the story and a 3-bullet verdict",
+        "Breaks the piece into short chapters with a visual about every screen",
+        "Draws diagrams and illustrations as inline SVG in the report palette",
+        "Uses tally grids, thin bars, timelines, or status stamps with words and colour",
+        "Quotes only verified source text, with the speaker's name and a source citation, and leaves out private details",
+        "Delivers one self-contained responsive HTML file",
+        "Gives every SVG an aria-label and checks desktop and mobile screenshots"
       ]
     }
   ]
