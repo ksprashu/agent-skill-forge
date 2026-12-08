@@ -62,7 +62,7 @@ When the piece is a review, retrospective, story, or explainer of about 1,500 wo
 - 5 to 8 short chapters. Prose blocks of 2–4 sentences, measure under about 70 characters.
 - One hero SVG on the cover. A small recurring icon per actor. Diagrams that explain a mechanism or a number, each captioned.
 - Small data visuals: tally grids, thin bars, timelines, and status stamps that pair a colour with a word.
-- Pull quotes copied from real sources and checked word for word. Never invent a quote. Leave out private details.
+- Pull quotes copied from real sources and checked word for word, with the speaker's name and a source beside the icon. Never invent a quote. Leave out private details.
 - Paper and ink, plus 2–3 semantic accents. Display serif, book serif, and a clean sans, each with one job.
 
 ## Design Principles (Mandatory)

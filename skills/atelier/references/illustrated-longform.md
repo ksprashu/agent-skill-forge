@@ -33,7 +33,7 @@ Draw the art as inline SVG, in the report's own palette. It stays crisp, light, 
 
 ## 4. Voices
 
-Pull quotes come from real sources, checked word for word, and carry the speaker's icon. Use one or two large pull quotes. Put the rest on a wall of small cards.
+Pull quotes come from real sources, checked word for word. Put the speaker's name and a source citation beside each quote. The speaker's icon is an extra visual identifier, not the attribution. Use one or two large pull quotes. Put the rest on a wall of small cards.
 
 Never invent a quote. Leave out private details such as health, accounts, and travel.
 
