@@ -1,6 +1,6 @@
 ---
 name: atelier
-description: "Produces distinctive, human-grade visual and structured outputs for any significant human-facing deliverable. Use whenever creating a report, brief, digest, summary, memo, one-pager, news roundup, research analysis, executive overview, or any substantial document, presentation, or structured content intended for human consumption. Applies subject-grounded design direction, strong hierarchy, tables, scannability, and anti-AI-slop principles. Prefer professional file formats (docx, pptx, pdf) for substantial work."
+description: "Produces distinctive, human-grade visual and structured outputs for any significant human-facing deliverable. Use whenever creating a report, brief, digest, summary, memo, one-pager, news roundup, research analysis, executive overview, long read, or any substantial document or structured content intended for human consumption. Applies subject-grounded design direction, strong hierarchy, tables, scannability, and anti-AI-slop principles. Reports are a single self-contained HTML file. Long reads add illustrated-feature habits: a story headline, a 3-bullet verdict, a visual about every screen, and inline SVG."
 type: workflow
 lifecycle: active
 ---
@@ -12,7 +12,7 @@ Atelier produces reports, briefs, digests, and documents that feel designed for 
 ## When to Activate
 
 Activate for any request that produces a significant human-facing artifact:
-- Reports, research briefs, executive summaries
+- Reports, research briefs, executive summaries, long reads
 - News digests, technology signal digests, weekly roundups
 - Memos, one-pagers, decision briefs
 - Structured analyses with tables, findings, recommendations
@@ -27,9 +27,9 @@ Do not activate for pure code, data queries, or short factual answers.
 
 3. **Plan tokens and structure.** Write a brief internal DESIGN.md-style plan (do not show the user unless asked):
    - **Overview**: 1–2 sentence personality and emotional tone.
-   - **Colors**: 3–5 named roles with hex (primary text/ink, surface, one accent, neutrals). Justify each by the subject.
-   - **Typography**: Distinct display and body choices with roles. Avoid Inter, Arial, or system defaults unless the subject demands them.
-   - **Layout & hierarchy**: How information will be scanned (sections, tables, callouts, density).
+   - **Colors**: 3–5 named roles with hex (primary text/ink, surface, accents, neutrals). Justify each by the subject. Accents encode a status or an outcome.
+   - **Typography**: Display, prose, and label roles. Avoid Inter, Arial, or system defaults unless the subject demands them.
+   - **Layout & hierarchy**: How information will be scanned (chapters, tables, figures, callouts, density).
    - **Do’s and Don’ts**: Explicit anti-patterns for this piece.
 
 4. **Review against AI defaults.** Check the plan for common tells and revise if present:
@@ -40,41 +40,50 @@ Do not activate for pure code, data queries, or short factual answers.
    - ALL-CAPS eyebrows on every section
    - Generic “01 / 02 / 03” numbering unless content is truly sequential
 
-5. **Produce the output.** Prefer structured professional formats for substantial work:
-   - Multi-page or formal reports → use the **docx** skill with clear heading hierarchy, tables, and the planned tokens.
-   - Slide-based briefs or decks → use the **pptx** skill.
-   - Fixed-layout or print-like pieces → PDF via the **pdf** skill or conversion.
-   - Short or conversational pieces → rich markdown with tables, bold labels, and short paragraphs.
-   Apply one memorable element (a strong header treatment, a single accent color used sparingly, distinctive type pairing) and keep everything else quiet.
+5. **Produce the output.** Reports are HTML. Write one self-contained file: inline CSS, inline SVG, optional web fonts with a serif fallback, and a layout that works on a phone.
+   - Reports, memos, briefs, digests, and long reads → that HTML file. Do not produce a docx or a Google Doc.
+   - Slide-based decks → use the **pptx** skill.
+   - Short in-chat answers → rich markdown with tables, bold labels, and short paragraphs.
+   On a long piece, spend the memorable elements on the cover and the figures. Keep palette and type quiet.
 
-   **Use visuals liberally when they improve clarity or impact.** Not every section needs an image, but include graphics, diagrams, icons, or infographics wherever they help the reader understand faster than text alone:
-   - Compose generated diagrams, icons, infographics, or conceptual illustrations by reference via `skills/image-gen/SKILL.md` (`image-gen`) rather than duplicating generation rules here.
-   - Compose generated motion or video assets (such as short explainer clips for interactive HTML deliverables or slide decks) by reference via `skills/video-gen/SKILL.md` (`video-gen`).
-   - Source relevant existing images or charts via search when appropriate and available.
-   - Embed visuals with clear captions and ensure they reinforce the content rather than decorate it.
+   **Use visuals wherever they help the reader understand faster than text alone.** On a long read, aim for a figure, quote, timeline, table, or bar about every screen.
+   - Draw diagrams, icons, and illustrations as inline SVG in the piece’s own palette. Flat shapes, captions, `role="img"`, and an `aria-label` that states the point.
+   - For a photograph or a picture that cannot be drawn as simple shapes, compose it via `skills/image-gen/SKILL.md` (`image-gen`).
+   - For a short motion clip inside HTML or a deck, compose it via `skills/video-gen/SKILL.md` (`video-gen`).
+   - Caption every visual and tie it to a fact. Do not decorate.
 
-6. **Critique and deliver.** Ensure scannability (tables for comparisons, bullets for lists, short paragraphs), sufficient contrast, consistent spacing, and that the result feels specific to this subject. Deliver the file or formatted content.
+6. **Critique and deliver.** Check scannability, contrast, and consistent spacing. Screenshot desktop and mobile. If any screen is a wall of text, add a figure. Deliver the file.
+
+## Illustrated long-form
+
+When the piece is a review, retrospective, story, or explainer of about 1,500 words or more, read `references/illustrated-longform.md` and follow it. In short:
+
+- Cover headline that states the story, then a 3-bullet verdict.
+- 5 to 8 short chapters. Prose blocks of 2–4 sentences, measure under about 70 characters.
+- One hero SVG on the cover. A small recurring icon per actor. Diagrams that explain a mechanism or a number, each captioned.
+- Small data visuals: tally grids, thin bars, timelines, and status stamps that pair a colour with a word.
+- Pull quotes copied from real sources and checked word for word. Never invent a quote. Leave out private details.
+- Paper and ink, plus 2–3 semantic accents. Display serif, book serif, and a clean sans, each with one job.
 
 ## Design Principles (Mandatory)
 
 - **Subject-specific, not thematic.** Every piece invents its own direction. Never apply a fixed theme library.
 - **Hierarchy is structure.** Use heading levels, tables, and spatial grouping to encode meaning. Avoid decorative elements that do not carry information.
-- **Restraint.** Spend boldness in one place. Remove one accessory before finishing.
-- **Typography carries personality.** Choose type deliberately. Line length under ~80 characters for body. Distinct roles for display vs body.
+- **Restraint in palette and type, generosity in explanation.** Few colours, clear type roles, no decoration. Be generous with figures that carry a fact. Remove one accessory before finishing; keep the diagram.
+- **Typography carries personality.** Choose type deliberately. Three roles on a long read: display, prose, labels. Line length under ~70 characters for long-form prose, under ~80 otherwise.
 - **Tables and scannability.** Prefer tables for any comparison, metrics, or multi-item data. Bold key terms and labels.
-- **Visuals where they help.** Use diagrams, icons, generated illustrations, or sourced images liberally when they convey information faster or more clearly than text. Caption them and tie them to the content.
-- **Accessibility floor.** Maintain readable contrast. Respect reduced-motion where relevant. Do not rely on color alone.
+- **Visuals where they help.** Prefer inline SVG for diagrams and illustrations. Caption them.
+- **Accessibility floor.** Readable contrast. Every SVG has `role="img"` and an `aria-label`. Do not rely on colour alone. Respect reduced motion where relevant.
 
 ## Output Preferences
 
 | Request type | Preferred format | Notes |
 |--------------|------------------|-------|
-| Formal report, memo, multi-page brief | docx | Use heading styles, TOC if long, proper tables |
-| Presentation-style brief or digest | pptx | One idea per slide, strong hierarchy |
-| Fixed one-pager or visual brief | PDF or HTML | Tight control over layout |
-| Quick digest or in-conversation summary | Markdown | Tables + short sections + bold labels |
+| Report, memo, brief, digest, long read | HTML | One self-contained file. No docx or Google Doc |
+| Slide deck | pptx | One idea per slide, strong hierarchy |
+| Quick in-chat summary | Markdown | Tables, short sections, bold labels |
 
-Always offer the file for download when generating one. For in-chat markdown, keep it dense and scannable.
+Always offer the file for download when generating one.
 
 ## Anti-Patterns to Reject
 
@@ -82,9 +91,14 @@ Always offer the file for download when generating one. For in-chat markdown, ke
 - Warm cream + clay/terracotta palettes
 - Monospace for non-code labels
 - Decorative numbered markers on non-sequential content
-- Overuse of accent color (more than one primary accent role)
-- Walls of text without tables or hierarchy
+- Accent colours that do not encode a status or an outcome
+- Colour used alone to show status
+- Walls of text with no figure, table, or quote
+- Generated or stock pictures standing in for a simple diagram
+- Invented quotations
+- docx or Google Doc reports
 
 ## References
 
-See `references/design-principles.md` for expanded guidance on subject-grounded direction, DESIGN.md-style planning, AI tells to avoid, and hierarchy rules.
+- `references/design-principles.md` — subject-grounded direction, planning, AI tells, hierarchy.
+- `references/illustrated-longform.md` — cover, chapters, SVG, data visuals, quotes, type, and the screenshot check for long HTML reads.

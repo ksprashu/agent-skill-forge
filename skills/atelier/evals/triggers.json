@@ -14,6 +14,10 @@
       "should_trigger": true
     },
     {
+      "input": "Write a long HTML review of last quarter's product launch, with graphics that break up the text",
+      "should_trigger": true
+    },
+    {
       "input": "What is the capital of France?",
       "should_trigger": false
     },
