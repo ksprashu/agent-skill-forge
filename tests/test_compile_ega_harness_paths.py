@@ -37,7 +37,7 @@ def _load():
 @pytest.mark.parametrize(
     "target",
     [
-        r"C:\Users\alice\harness\deliverable.md",
+        r"C:\Users\alice\harness\deliverable.md",  # host-path-ok
         'q"); import os; os.system("echo PWNED"); ("',
     ],
 )
@@ -47,6 +47,7 @@ def test_generated_verifier_compiles_for_any_path(domain, target):
     compile(script, "verify_static.py", "exec")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-only path characters; Windows rejects the directory name")
 def test_generated_verifier_does_not_execute_path_injection(tmp_path):
     mod = _load()
     evil = tmp_path / 'q"); import os; os.system("echo PWNED"); ("'
