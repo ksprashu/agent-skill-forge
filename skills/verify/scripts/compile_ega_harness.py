@@ -127,6 +127,8 @@ def create_domain_static_verifier(domain, target_artifact, harness_dir=None):
     """Generates domain-aware deterministic static verifiers."""
     domain_norm = domain.lower() if domain else "general"
     expectations_file = f"{harness_dir}/expectations.json" if harness_dir else ""
+    target_literal = repr(str(target_artifact))
+    expectations_literal = repr(str(expectations_file))
 
     if domain_norm in ["web", "html", "ui", "frontend"]:
         return f"""#!/usr/bin/env python3
@@ -138,8 +140,8 @@ import re
 from pathlib import Path
 
 def main():
-    artifact_path = Path("{target_artifact}")
-    expectations_path = Path("{expectations_file}")
+    artifact_path = Path({target_literal})
+    expectations_path = Path({expectations_literal})
     errors = []
 
     # If deliverable.md is default target, look for html/js/css files in project if deliverable.md doesn't exist
@@ -210,8 +212,8 @@ import ast
 from pathlib import Path
 
 def main():
-    artifact_path = Path("{target_artifact}")
-    expectations_path = Path("{expectations_file}")
+    artifact_path = Path({target_literal})
+    expectations_path = Path({expectations_literal})
     errors = []
 
     if not artifact_path.exists():
@@ -258,7 +260,7 @@ import subprocess
 from pathlib import Path
 
 def main():
-    artifact_path = Path("{target_artifact}")
+    artifact_path = Path({target_literal})
     errors = []
 
     if not artifact_path.exists():
@@ -295,7 +297,7 @@ import re
 from pathlib import Path
 
 def main():
-    artifact_path = Path("{target_artifact}")
+    artifact_path = Path({target_literal})
     errors = []
 
     if not artifact_path.exists():
@@ -341,7 +343,7 @@ import re
 from pathlib import Path
 
 def main():
-    artifact_path = Path("{target_artifact}")
+    artifact_path = Path({target_literal})
     if not artifact_path.exists():
         print(json.dumps({{"status": "FAIL", "errors": [f"Artifact file missing: {{artifact_path}}"]}}, indent=2))
         sys.exit(1)
